@@ -1238,8 +1238,19 @@ const fastHour=s=>Math.floor(s/3600)*3600;
 const fastKey=()=>JSON.stringify([lastStatus?.catalog_generation]);
 const fastVersion=h=>lastStatus?.hour_versions?.[String(h)];
 function fastDrop(h){const old=fastHours.get(h);if(old){fastBytes-=old.bytes;fastHours.delete(h)}}
-function fastBounds(){if(windowEnd==null)return null;const start=fastHour(windowEnd-range*3600),end=fastHour(windowEnd);return [start,end];}
-function fastWanted(){const b=fastBounds();if(!b||selected==null||mode!=='history')return [];const h=fastHour(selected);return Object.keys(lastStatus?.hour_versions||{}).map(Number).filter(x=>x>=b[0]&&x<=b[1]).sort((a,b)=>Math.abs(a-h)-Math.abs(b-h)||b-a).slice(0,range<=72?range+1:25);}
+function fastHistoricalTargetSlot(slot){
+  const target=slot+Number($('forecastMinutes')?.value)*60;
+  return slot!=null&&forecastEnabled()&&target<=(lastStatus?.latest??-Infinity)?target:null;
+}
+function fastBounds(){if(windowEnd==null)return null;const start=fastHour(windowEnd-range*3600),end=fastHour(Math.max(windowEnd,fastHistoricalTargetSlot(selected)??windowEnd));return [start,end];}
+function fastWanted(){
+  const b=fastBounds();if(!b||selected==null||mode!=='history')return [];
+  const h=fastHour(selected),target=fastHistoricalTargetSlot(selected);
+  const priority=hour=>hour===h?0:target!==null&&hour===fastHour(target)?1:2;
+  return Object.keys(lastStatus?.hour_versions||{}).map(Number).filter(x=>x>=b[0]&&x<=b[1])
+    .sort((a,b)=>priority(a)-priority(b)||Math.abs(a-h)-Math.abs(b-h)||b-a)
+    .slice(0,range<=72?range+1:25);
+}
 function fastBudget(){return range===72?FAST_MAX_BYTES:96*1024*1024;}
 function fastResetWindow(){clearTimeout(fastTimer);fastTimer=null;if(fastWorker)fastWorker.terminate();fastWorker=null;fastBusy=null;fastBlocked.clear();fastFailures.clear();fastAnchor=null;const b=fastBounds();for(const h of fastHours.keys())if(mode!=='history'||!b||h<b[0]||h>b[1])fastDrop(h);while(fastBytes>fastBudget()&&fastHours.size){const far=[...fastHours.keys()].sort((a,b)=>Math.abs(b-(selected??0))-Math.abs(a-(selected??0)))[0];fastDrop(far);}fastLabel();}
 function fastSync(){
@@ -1250,7 +1261,7 @@ function fastLabel(){if(!$('fastCacheStatus'))return;let count=0;const start=win
 function fastSchedule(delay=100){clearTimeout(fastTimer);fastTimer=null;if(pageSuspended||fastDisabled||mode!=='history')return;fastTimer=setTimeout(fastPump,delay)}
 function fastPump(){
   fastTimer=null;if(pageSuspended||rangeChanging||fastDisabled||fastBusy||mode!=='history'||selected==null||!lastStatus?.hour_versions||!Number.isInteger(lastStatus.catalog_generation))return;
-  if(queryController||forecastBusy||forecastHistoryController||forecastWarmBusy||btBusy){fastSchedule(250);return;}fastSync();const h=fastHour(selected);if(h!==fastAnchor){fastAnchor=h;fastBlocked.clear();}
+  if(queryController||forecastBusy||forecastWarmBusy||btBusy){fastSchedule(250);return;}fastSync();const h=fastHour(selected);if(h!==fastAnchor){fastAnchor=h;fastBlocked.clear();}
   const wanted=fastWanted(),wantedSet=new Set(wanted);for(const old of fastHours.keys())if(!wantedSet.has(old))fastDrop(old);for(const old of fastFailures.keys())if(!wantedSet.has(old))fastFailures.delete(old);for(const old of fastBlocked)if(!wantedSet.has(old))fastBlocked.delete(old);
   const next=wanted.find(x=>!fastHours.has(x)&&!fastBlocked.has(x)&&(!fastFailures.has(x)||Date.now()-fastFailures.get(x)>30000));
   if(next===undefined){fastLabel();return;}
@@ -1267,7 +1278,12 @@ function fastReceive({data:m}){
       let room=fastBudget()-fastBytes+(fastHours.get(h)?.bytes||0),evict=[];for(const far of farther){if(room>=d.bytes)break;room+=fastHours.get(far).bytes;evict.push(far);}
       if(d.bytes<=room){for(const far of evict){fastDrop(far);fastBlocked.add(far);}fastDrop(h);fastHours.set(h,d);fastBytes+=d.bytes;}else fastBlocked.add(h);
     }else if(d)fastFailures.set(h,Date.now());
-  }fastLabel();fastSchedule(50);
+  }
+  const target=fastHistoricalTargetSlot(selected);
+  if(target!==null&&fastHour(target)===h&&forecastReady()&&!forecastResult){
+    showCachedHistoricalOutcome(target);
+  }
+  fastLabel();fastSchedule(50);
 }
 function fastDistance(a,b,c,d){const r=Math.PI/180,p=a*r,q=c*r,x=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin((d-b)*r/2)**2;return 2*6371008.8*Math.asin(Math.sqrt(Math.min(1,Math.max(0,x))));}
 const fastCompare=(a,b)=>a<b?-1:a>b?1:0;
@@ -1798,9 +1814,19 @@ function queueForecast(delay=120){
   if(mode!=='history'){forecastMessage('舊版即時資料不支援共同歷史風場，外圈已暫停。');return;}
   if(!forecastReady()){forecastMessage('等待所選時間的本機 PM2.5 資料；有資料後自動更新外圈。');return;}
   const minutes=Number($('forecastMinutes').value),target=selected+minutes*60;
-  if(lastStatus?.latest!=null&&target<=lastStatus.latest){const raw=fastHistoricalTarget(target,current);if(raw){applyHistoricalOutcome(current,raw,minutes);return;}}
+  if(lastStatus?.latest!=null&&target<=lastStatus.latest){
+    if(!showCachedHistoricalOutcome(target))runHistoricalForecast(forecastGeneration,current,target,minutes);
+    return;
+  }
   if(target>(lastStatus?.latest??-Infinity)&&forecastBusy){forecastMessage('等待上一筆外圈更新結束，接著只處理最新選擇。');return;}
   forecastTimer=setTimeout(()=>{forecastTimer=null;runForecast()},delay);
+}
+function showCachedHistoricalOutcome(target){
+  const raw=fastHistoricalTarget(target,current);
+  if(!raw)return false;
+  forecastHistoryController?.abort();forecastHistoryController=null;
+  applyHistoricalOutcome(current,raw,Number($('forecastMinutes').value));
+  return true;
 }
 function renderForecast(d){
   if(!$('mapForecast').checked||!sensorMap||d.slot!==selected||mode!=='history'||forecastResult!==d)return;
@@ -1848,7 +1874,7 @@ async function runHistoricalForecast(generation,base,targetSlot,minutes){
   try{
     forecastMessage('正在讀取歷史已知後續資料…');
     const target=await snapshotAt(targetSlot,controller.signal);
-    if(generation!==forecastGeneration||!forecastReady()||current!==base)return;
+    if(forecastHistoryController!==controller||generation!==forecastGeneration||!forecastReady()||current!==base)return;
     if(!target?.available)throw Error(target?.message||'目標時間沒有可用資料');
     applyHistoricalOutcome(base,target,minutes);
   }catch(e){

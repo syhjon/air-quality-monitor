@@ -74,8 +74,26 @@ async function main() {
     await page.waitForFunction(hasRing, latest, {timeout: 2500});
     assert.deepEqual(await page.evaluate(() => [selected, follow]), [latest, true]);
     assert.ok(!searches.includes(end), 'live edge must not query an observation still awaiting collection');
+    await drag(past);
+    await page.waitForFunction(() => forecastResult?.mode === 'historical_actual', null, {timeout: 2500});
+    const historicalRequests = searches.filter(slot => slot === historicalTarget).length;
+    await page.evaluate(target => {
+      const hour = fastHour(target);
+      lastStatus.hour_versions[String(hour)] = [123, 4095];
+      fastSync();
+      fastBusy = {id: 123, hour, context: fastContext};
+      clearForecast();
+      fastReceive({data: {id: 123, data: {
+        hour, version: fastVersion(hour), catalog_generation: lastStatus.catalog_generation, bytes: 100,
+        points: [['TC1033', 24.178, 120.665, '', '', '1']], flags: [''],
+        frames: {[target]: {ix: [0], pm: [25], flags: [0], meta: {slot: target, available: true}}},
+      }}});
+      if (forecastResult?.target_slot !== target || forecastResult.points[0]?.pm25 !== 25 ||
+          !sensorMap.hasLayer(forecastLayer)) throw Error('Expected the cached historical ring in the worker callback');
+    }, historicalTarget);
+    assert.equal(searches.filter(slot => slot === historicalTarget).length, historicalRequests);
     assert.deepEqual(errors, []);
-    console.log('PASS: restores latest dashed ring before obsolete history responds, preserves historical rings, and resumes at latest available observation at the live edge.');
+    console.log('PASS: restores latest dashed ring, resumes at the live edge, and draws a historical ring synchronously when its worker frame arrives.');
   } finally {
     await browser.close();
   }

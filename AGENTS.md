@@ -1,64 +1,18 @@
-# Air Quality Monitor 維護與交接
+# Air Quality Monitor Agent Handoff
 
-交接基準為 2026-12-11（台灣時間）。接手時先用實際工作樹與本機證據核對這份紀錄，再依使用者本次授權工作。原始交接包、報告及測試日誌用於確認版本與事實，報告中的歷史命令可能包含搬移前的路徑。
+## Project Purpose and Final Target
 
-## 專案目的與使用方式
+Air Quality Monitor collects Taiwan PM2.5 and wind observations into local SQLite and displays them on a browser map with 24-hour, 72-hour, 7-day, and 30-day history views. The experimental forecast interface supports 5- to 60-minute lead times in five-minute increments. Evidence for predictions at arbitrary coordinates is still pending.
 
-本專案在使用者電腦上長時間監測臺灣空氣品質。它收集 PM2.5 與風場觀測，保存在 SQLite，並以瀏覽器地圖和 24 小時、72 小時、7 天、30 天時間軸呈現資料。研究目標是在指定位置、起算時間和預測長度下，以當時可取得的觀測及外部模式資料估計未來 5～60 分鐘的 PM2.5。現有預測主要涵蓋研究範圍內的感測器位置。一般座標的預測可靠性仍待驗證。
+The final target is a recoverable, continuously operating PM2.5 monitoring and nowcasting system with reproducible accuracy evidence from real observations. Start in one fixed Taichung study area and qualify 15-, 30-, and 60-minute forecasts separately. Publish forecasts only for supported regions and lead times that pass validation. Clearly identify missing, stale, or unsupported inputs and keep the existing forecast behavior for unqualified research candidates. Expand coverage only after repeating validation for the new scope.
 
-在專案根目錄執行 `python3 app.py`，開啟瀏覽器的 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。開發時使用 `python3 app.py --dev`。本機曾以 Python 3.12.11 驗證，主程式使用標準函式庫的 HTTP server 與 SQLite，前端使用 Leaflet。來源 GRIB2 解碼有選用的 ecCodes。使用者操作說明在 [README.md](README.md)。
+A release is ready for user approval when qualifying models pass the existing held-out and prospective evidence requirements, their exact inputs and outputs can be replayed, the system passes sustained operation checks, and a verified backup can be restored on another storage device. See [Definition of Done](#definition-of-done).
 
-## 現行程式與檔案責任
+## Start Here
 
-| 路徑 | 責任 |
-| --- | --- |
-| [app.py](app.py) | 相容啟動入口。HTTP、CLI 與背景工作的接線在 [composition.py](src/air_quality_monitor/composition.py) 及 `bootstrap/`，目錄與 SQLite 路徑見[架構文件](docs/ARCHITECTURE.md)。 |
-| `src/air_quality_monitor/domain/`、`application/`、`adapters/` | 輸入值的計算與規則、應用流程、HTTP／檔案／來源／SQLite 邊界。應用層以需要的操作介面呼叫外部資源，具體實作由組裝點提供。 |
-| [aq_forecast.py](src/air_quality_monitor/aq_forecast.py) | 風向量、網格內插與 PM2.5 傳輸計算。即時預測、回測及排程共用，純計算可獨立驗證。 |
-| [aq_schedule.py](src/air_quality_monitor/aq_schedule.py) | 區域資料擷取的時程、租約、重試與狀態轉移。 |
-| [aq_schedule_sqlite.py](src/air_quality_monitor/aq_schedule_sqlite.py) | 區域排程查詢及寫入。領取在單一 `BEGIN IMMEDIATE` 交易內完成，寫入成功後原流程才更新記憶體狀態。 |
-| [aq_rc11_compat.sha256](src/air_quality_monitor/aq_rc11_compat.sha256) | 已驗證的多檔程式組合沿用原 RC11 模型識別值，其餘組合使用各自的雜湊。 |
-| [tests/](tests/) | 現行標準函式庫 `unittest` 回歸測試。 |
-| [releases/rc13/](releases/rc13/README.md) | 從交接包 RC12 建立的獨立 RC13 候選程式與操作手冊。用於重現既有備份與還原能力。 |
-| `var/rc13/backups/`、`var/rc13/restores/`、`var/rc13/evidence/` | 本機備份、隔離還原複本、驗收紀錄及原始日誌。由 Git 排除，從遠端取得程式後須向使用者取得需要的本機資料。 |
+The handoff baseline is December 11, 2026, Taiwan time. Verify the actual working tree, database, and evidence before relying on historical results. The active package is RC11. RC13 is a separate, single-file recovery candidate based on the RC12 handoff. Use the original handoff package, reports, and logs as evidence for their corresponding versions.
 
-### 檔案結構與設計要求
-
-- **檔案配置必須遵循業界常用的 Python 專案慣例。禁止自創、僅適用於個人環境或特定 Agent 的檔案架構。** 沿用現行的根目錄入口、`tests/`、`releases/` 與本機 `var/` 的分工。確有獨立文件或打包需求時，可採用 `docs/`、`pyproject.toml` 和常見的平面或 `src/` 套件配置。新增或搬移前先說明用途、採用的慣例與相容性影響。
-- **檔案配置符合常用慣例後，以高內聚、低耦合（高聚合低耦合）設計後續擴充。** 把同一業務需求中一起變動的規則集中，讓 HTTP、CLI 與背景任務共用。入口解析及輸出，應用流程協調操作及交易，資料存取邊界處理 SQLite／外部 I/O。純業務規則只依賴資料與必要能力。
-- 依實際變更需求決定模組粒度，重用既有函式及類別。保持清楚的依賴方向，禁止透過延遲匯入隱藏循環依賴。每個新增邊界都須指出它隔離的變動，並驗證相關入口共用規則、錯誤行為與交易範圍。
-- 保留現行的公開匯入、參數、HTTP、CLI、SQLite schema、查詢結果及錯誤行為。跨模組修改優先做成小批次，從原入口驗證。涉及公開契約、schema、資料位置或大規模搬移，先釐清授權範圍與遷移方式。
-
-## 已完成工作紀錄（依發生順序）
-
-| 順序 | 工作 | 可核對的結果 |
-| --- | --- | --- |
-| 1 | V1 到 RC11 建立本機功能 | 完成觀測地圖、SQLite 封存、時間軸、實驗性物理傳輸、回測、模型登錄與前瞻帳冊，並加入可選區域擷取與排程。 |
-| 2 | 2026-12-10 核對交接基準與資料保全 | 確認當時的根目錄原始碼是 RC11，交接包基準是 RC12。P0 保全正式資料，驗證隔離備份與還原。30 天樣本的 PM2.5 有效時點覆蓋 98.51%，風標為 98.31%。該次盤點的驗收登錄、部署事件與前瞻評分均為零筆。 |
-| 3 | 2026-12-10 完成 RC13 候選 | 加入 SQLite 一致性備份、manifest／SHA-256／完整性驗證、內容定址的模型輸入快照及隔離還原。約 101 MiB 真實資料庫的 13 張表通過逐表核對，還原複本可啟動。兩種合成模型及其評分可從快照重算。 |
-| 4 | 2026-12-10 續做來源與歷史診斷 | 既有 GFS／IFS 樣本、本機 NASA GEOS-CF 單格 72 小時和 WoT PM 回應通過解碼。WoT 網格代理兩次回傳 HTTP 200 空內容。60 分鐘 persistence 回溯為 40,324 組配對、MAE 1.6770 µg/m³，使用事後封存觀測。 |
-| 5 | 2026-12-11 建立本機 Git | 本機 `main` 有初始提交 `ec4fbb0`，`origin` 指向 `https://github.com/syhjon/air-quality-monitor.git`。首次推送受認證阻擋，套件整理後確認遠端 `main` 收到 `cb9f66a`。 |
-| 6 | 2026-12-11 重構根目錄 RC11 | 萃取預測計算與排程規則／SQLite 邊界。6 項契約測試、9,216 組排程比對、原生 RC11 啟動及 Chrome 合成地圖回歸通過。相容版本識別保留。 |
-| 7 | 2026-12-11 整理版本、資料目錄及快速開始 | RC13 程式移至 `releases/rc13/`，本機證據、備份及還原複本歸入 `var/rc13/`。原始證據及其歷史路徑保留。搬移清冊的 225 筆雜湊通過，根目錄 README 已把啟動和操作放在首節。 |
-| 8 | 2026-12-11 採用 `src/` 套件並分離地圖檔 | `cb9f66a` 加入 `pyproject.toml`、GitHub Actions、架構文件及套件版的工作區相容入口。 |
-| 9 | 2026-12-11 依領域、應用與轉接層拆分 RC11 | 啟動組裝點注入來源、SQLite 操作與模型流程，維持同一伺服器及既有版本判定。測試、原始日誌及 SHA-256 保存在 `var/refactor/layered-rc11/`。 |
-
-## 尚未完成及執行順序
-
-1. **P0　維持可復原基準。** 先讀取 `git status --short --branch`、[README.md](README.md) 及對應的驗收報告。確認目前是根目錄 RC11 或隔離 RC13，核對手上資料和程式版本。使用隔離 SQLite 複本重跑相關基準，先處理會阻礙正確驗證的差異。
-2. **P1　補足多檔復原及正式升版。** RC13 獨立候選目前能封存同版單檔程式。現行多檔應用須驗證根入口、完整套件、地圖檔、套件設定及相容性檔都可還原，並從新目錄獨立啟動。現有備份與還原位於同一顆磁碟，跨磁碟備份與還原演練尚未驗證。正式入口升至 RC13 前須取得使用者授權，逐一核對 RC11 重構、RC12 行為差異及回退方式。
-3. **P2.1　補齊真實來源及可用時間。** 優先重用原始來源檔案、回應及收件紀錄。釐清 WoT 網格空回應、風向及量綱，確認歷史觀測與 `fetched` 的語意、資料實際可用時點及裝置目錄版本。確認 CAMS 的使用條件及精確請求、CWA 存取授權，完成已核准的小區域實測，再評估啟用自動擷取。
-4. **P2.2　取得公平的真實模型證據。** 先建立同區域、同有效時點、符合預報提前量的共同樣本。用資料當時的實際可用時點切分，鎖定互不重疊的校準與最終保留期。依序完成 RC7 偏差／權重、RC9 混合回測、RC10 重算與前瞻評分，以共同樣本公平比較 persistence、IDW 與候選，使用既有驗收門檻。目前真實端到端驗收因樣本和前瞻紀錄不足而 **BLOCKED**。
-5. **P2.3　完成長時間運作與發布驗收。** 在來源與安全條件達成後，依 24 小時 → 7 天 → 30 天作真實連續測試，量測來源覆蓋、WAL、磁碟、記憶體、API 與地圖效能。真實長測仍為 **NOT RUN**。候選部署與 Stable 發布須在相應驗收通過後由使用者核准。
-
-## 資料、介面與驗收紀律
-
-- 禁止清空、覆寫或刪除正式 SQLite、WAL、歷史封存、模型紀錄與原始證據。使用隔離複本進行測試及故障注入。真實 SQLite 的一致性備份使用經驗證的 SQLite 備份方式，還原到新目錄。
-- 保留既有臺灣資料來源、72 小時預設、Zoom 14、地圖配置與快取行為。瀏覽器只預載當前頁籤的資料。新增的外部擷取、氣象封存、前瞻排程與候選部署維持明確控制。
-- 禁止為了通過驗收而放寬版本、時間、覆蓋率或品質門檻。合成回歸、來源解碼、歷史回溯與事前預報分別記錄。先核對取得時間再判定是否符合 as-of。
-- 每批工作記錄版本、變更範圍、重現命令與證據位置。資料或發布驗收清楚標記 PASS、FAIL、BLOCKED、NOT RUN，保存原始輸出及 SHA-256。原有那四支含 RC12 專用條件的交接測試在根目錄 RC11 有已知失敗，請依日誌判斷是否為新回歸。
-
-從專案根目錄執行基準檢查。
+Run these commands from the repository root.
 
 ```bash
 git status --short --branch
@@ -67,15 +21,72 @@ python3 -B -m unittest discover -s tests -v
 git diff --check
 ```
 
-本機證據存在時，可執行現行分層回歸比對及獨立 RC13 候選驗證。分層回歸使用本機臨時連接埠和隔離的資料庫。
+Start with `python3 app.py` and open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Use `python3 app.py --dev` for local development. Python 3.12.11 was used for local verification. The server and SQLite access use the Python standard library, the map uses Leaflet, and GRIB2 decoding can use optional ecCodes. See the [quick start](README.md) and [architecture guide](docs/ARCHITECTURE.md).
+
+## Repository Layout and Design Rules
+
+| Path | Responsibility |
+| --- | --- |
+| [app.py](app.py) | Workspace compatibility launcher. [composition.py](src/air_quality_monitor/composition.py) and `bootstrap/` wire HTTP, CLI, and background work. |
+| [src/air_quality_monitor/](src/air_quality_monitor/) | `domain/` owns rules and calculations, `application/` coordinates workflows, and `adapters/` owns HTTP, CLI, SQLite, files, and external sources. |
+| [aq_forecast.py](src/air_quality_monitor/aq_forecast.py) | Shared wind vectors, spatial interpolation, and PM2.5 transport for forecasts, backtests, and scheduled jobs. |
+| [aq_schedule.py](src/air_quality_monitor/aq_schedule.py), [aq_schedule_sqlite.py](src/air_quality_monitor/aq_schedule_sqlite.py) | Regional acquisition scheduling, lease and retry rules, and SQLite persistence. Lease claims use one `BEGIN IMMEDIATE` transaction. In-memory status changes after a successful commit. |
+| [aq_rc11_compat.sha256](src/air_quality_monitor/aq_rc11_compat.sha256) | Preserves the historical model identifier only for the verified multi-file build. Other builds have their own identifier. |
+| [tests/](tests/) | Standard-library `unittest` regression suite. |
+| [releases/rc13/](releases/rc13/README.md) | Standalone RC13 candidate and operator guide for verifying backup, model input snapshots, and isolated restores. |
+| `var/rc13/backups/`, `var/rc13/restores/`, `var/rc13/evidence/` | Git-ignored local backups, isolated restores, reports, and raw logs. Obtain the required local artifacts after a fresh clone. |
+
+- Follow widely used Python repository conventions. Use the existing `src/`, `tests/`, `docs/`, `pyproject.toml`, `releases/`, and local `var/` roles. Avoid personal, machine-specific, or agent-specific directory structures. Explain the purpose, convention, and compatibility impact of any new directory or move.
+- Design for high cohesion and low coupling. Keep rules that change together in one module and share them across HTTP, CLI, and background entry points. Boundaries parse inputs and format outputs. Application workflows coordinate operations and transactions. Adapters handle SQLite and external I/O. Domain rules depend on data and the capabilities they require, with concrete implementations supplied by the composition root.
+- Reuse existing functions and classes. Keep dependency direction explicit and resolve import cycles at their source. For each new boundary, identify the change it isolates and verify shared behavior, error handling, and transaction ownership.
+- Preserve existing identifiers, public import paths and signatures, HTTP and CLI contracts, SQLite identifiers and schema, query results, and error behavior. Verify small changes through existing entry points. Confirm scope and migration needs before changes to public contracts, schema, data locations, or major repository moves.
+
+## Completed Work in Chronological Order
+
+| Order | Work | Verified Result |
+| --- | --- | --- |
+| 1 | V1 through RC11 established the local application | Observation map, SQLite archive, history timeline, experimental physics-based transport, backtests, model registry and prospective ledger, and optional regional acquisition and scheduling. |
+| 2 | December 10, 2026. Established and preserved the P0 baseline | The then-current workspace was RC11 and the handoff package was RC12. An isolated backup and restore passed. A 30-day archive audit found 98.51% PM2.5 and 98.31% wind-marker time-slot coverage. Validation, deployment-event, and prospective ledger tables had zero rows in that snapshot. |
+| 3 | December 10, 2026. Built the RC13 candidate | Added consistent SQLite backup, manifest and SHA-256 verification, integrity checks, content-addressed model-input snapshots, and isolated restore. All 13 tables in an approximately 101 MiB real database matched, and the restored copy started. Two synthetic model cases and their scores were replayed. |
+| 4 | December 10, 2026. Reused source evidence and ran a historical diagnostic | Archived GFS and IFS samples, a 72-hour single-cell GEOS-CF response, and WoT PM data decoded successfully. The WoT wind-grid proxy returned HTTP 200 with an empty body twice. The 60-minute Taichung persistence diagnostic on retrospectively archived observations had 40,324 pairs and MAE of 1.6770 µg/m³. |
+| 5 | December 11, 2026. Established version control | The initial Git commit was `ec4fbb0`. The first push was blocked by authentication. Remote `main` was later verified at the package layout commit `cb9f66a`. |
+| 6 | December 11, 2026. Extracted RC11 forecast and schedule rules | Six contract tests, 9,216 schedule comparisons, native RC11 startup, and a synthetic Chrome map regression passed. Model identity compatibility was preserved. |
+| 7 | December 11, 2026. Organized releases, local artifacts, and quick start | Moved RC13 to `releases/rc13/` and local artifacts to `var/rc13/`. Preserved original evidence and historical paths. All 225 relocation checks passed against the historical tree. |
+| 8 | December 11, 2026. Adopted the `src/` layout and extracted the map | Added packaging, GitHub Actions regression tests, architecture documentation, and the workspace compatibility launcher at `cb9f66a`. |
+| 9 | December 11, 2026. Split RC11 into domain, application, and adapter layers | At `21c5577`, the composition root injects sources, SQLite operations, and model workflows. Twelve package tests and eight standalone RC13 preservation tests passed locally. Evidence includes 33 HTTP response comparisons and 183 signature comparisons. Reports, raw logs, and SHA-256 inventory are in `var/refactor/layered-rc11/`. |
+
+## Next Work in Priority Order
+
+1. **P0. Verify preservation and establish a fair research baseline.** Verify the isolated P0 SQLite restore and use it read-only for replay. Reuse the existing archive reader and 72-hour persistence diagnostic in the 10 km Taichung study area. Define a common set of target sensors, issue times, valid times, and lead times before scoring candidates. Define the receipt fields needed for future replay, including observation or model valid time, acquisition completion time, source version, catalog version, and payload hash. The old archive and its current catalog support retrospective analysis. Some observations were fetched weeks after their labeled valid times, so reconstruct issue-time availability only where the evidence supports it.
+2. **P0. Test whether apparent PM2.5 motion is repeatable.** In an isolated Python environment, build regular, projected concentration grids with explicit support and missing-data masks. Start with 1,000 m spacing. Test 500 m and 250 m only if held-out sensors and spatial support justify them. Compare global phase correlation with local optical flow using existing NumPy, SciPy, scikit-image, or OpenCV routines. Test stationary hotspots, concentration changes in place, and sensor dropout alongside known synthetic shifts. Check whether motion persists across real episodes, sensor subsets, and reasonable gridding choices. Report abstentions and failed cases. Cell spacing alone does not establish observational resolution.
+3. **P1. Compare short-horizon candidates and close recovery gaps.** If real observations support repeatable motion, benchmark PySTEPS-based advection at 15, 30, and 60 minutes against persistence and the existing IDW/physical model. Use tobac to inspect hotspot tracks, splits, or merges as a separate diagnostic. Treat apparent concentration motion as distinct from measured wind and compare the two only with aligned times, units, heights, and direction conventions. Check the installed research package APIs and record exact dependencies. Keep research execution outside browser timeline requests and use injected model inputs where integration is needed. In parallel, verify that the root launcher, full package and web assets, packaging settings, database, and compatibility file can be restored into an isolated directory and started. A separate-device recovery drill is still pending. Before proposing an RC13 promotion, document RC11/RC12 behavior differences and a rollback procedure.
+4. **P1. Accumulate issue-time evidence and validate prospectively.** Reuse available raw GFS, IFS, GEOS-CF, CAMS, and WoT evidence before making new requests. Resolve the WoT wind-grid empty response, wind units and direction conventions, `fetched` semantics, and catalog version gaps. Verify CAMS usage terms and exact request parameters and obtain appropriate CWA access before live checks. For external fusion, require matching geography and valid times at the intended lead with acquisition completed by the issue cutoff. Complete RC7 bias and weighting, RC9 hybrid validation, and RC10 replay and scoring in that order when the required real inputs exist. Use chronologically separate calibration, screening, and final holdout periods with cross-boundary leakage excluded. Freeze selection before opening the holdout. Then issue shadow forecasts before target observations arrive, record their exact inputs, and score them later. The end-to-end real-data release gate remains **BLOCKED** pending the required common samples and prospective records.
+5. **P2. Decide whether residual modeling helps and complete operational acceptance.** Consider scikit-learn or XGBoost residual models after simpler methods establish repeatable error patterns. Compare any addition with the same baselines and frozen evaluation protocol. Run consecutive 24-hour, 7-day, and 30-day operational checks and record source coverage, freshness, SQLite WAL growth, disk and memory use, API latency, and map responsiveness. Real sustained operation is **NOT RUN** in the handoff evidence. Obtain user approval before enabling new automatic acquisition, prospective scheduling, candidate deployment, or a stable release.
+
+Use the [PySTEPS paper](https://gmd.copernicus.org/articles/12/4185/2019/) as a reference for motion estimation and advection. Use the [tobac paper](https://gmd.copernicus.org/articles/17/5309/2024/) for feature detection, segmentation, and tracking. Their published results cover precipitation and meteorological objects respectively. Validate applicability separately on Taiwan PM2.5 observations.
+
+## Definition of Done
+
+- **Forecast skill.** Evaluate each candidate lead time on identical station, issue-time, and target-time pairs. Report candidate coverage over eligible targets, scored-origin coverage, MAE, RMSE, and bias. Use the existing [acceptance implementation](src/air_quality_monitor/domain/evaluation.py) and preserve all applicable release and source gates. The existing unified validation gate checks at least 100 pairs and 10 scored origins, at least 80% pair and origin coverage, at least 5% MAE improvement over persistence, RMSE at or below persistence, and MAE and RMSE at or below `IDW K=50`. The MAE skill formula is `1 - candidate_MAE / persistence_MAE`. Treat insufficient evidence as **BLOCKED** and an adequately tested result below the gates as **FAIL**. Use the existing [prospective reliability checks](src/air_quality_monitor/application/reliability.py) for forward-issued forecast evidence.
+- **Replay and recovery.** Record exact input data and availability, source and catalog versions, model code and configuration, forecasts, and later scoring observations. Recompute issued values and scores from the preserved versions. Verify the complete backup with SHA-256, restore it to a new location on a separate device, and prove the restored application and database work together.
+- **Operation and release.** Complete the sustained checks, retain the existing fallback behavior for unqualified candidates, document the qualified region and lead times, and record the user's release decision.
+
+## Data and Evidence Rules
+
+- Preserve production SQLite, WAL, historical observations, model records, and original evidence. Use isolated copies for tests and fault injection. Use a validated SQLite backup method and restore into a new destination.
+- Retain Taiwan data sources, the 72-hour default history view, zoom level 14, the map layout, and current cache behavior. The browser preloads only the active tab's data. Keep additional acquisition, weather archiving, prospective jobs, and deployment under explicit controls.
+- Keep synthetic regression, source decoding, retrospective diagnostics, and genuinely forward-issued forecasts separate in reports. Use actual acquisition timestamps for as-of checks. Preserve version, time, coverage, and quality thresholds.
+- Record code and input versions, commands, changes, acceptance decisions, raw logs, and SHA-256 for each batch. Classify results as **PASS**, **FAIL**, **BLOCKED**, or **NOT RUN**. Four historical handoff tests include RC12-only assumptions and have known failures on RC11. Consult their logs before assigning a new regression.
+- Write maintained documentation and agent handoff notes in English. Historical reports and raw artifacts may retain their original language.
+- Keep original evidence and hash inventories intact. Verify historical tracked paths against the matching Git revision. The RC13 relocation inventory uses `a1c5d3a` and the layered RC11 inventory uses `21c5577` for tracked content. Reproduction scripts can refresh logs. Verify the original inventory first and run replays in an isolated copy when preserving original output matters.
+
+## Local Evidence and Reproduction
+
+When the local evidence exists, the layered RC11 comparison can run on an isolated database and loopback port. The independent RC13 suite exercises preservation separately.
 
 ```bash
 python3 -B var/refactor/layered-rc11/reproduce.py
 python3 -B var/rc13/evidence/rc13/test_preservation.py
 ```
 
-歷史清冊按原始驗收版本核對。新版工作樹的檔案位置及雜湊以該批的清冊為準。
-
-## 歷史證據
-
-[RC13 工程驗收](var/rc13/evidence/FINAL_REPORT.md) · [RC11 重構驗收](var/rc13/evidence/refactor/FINAL_REPORT.md) · [來源實測](var/rc13/evidence/sources/FINAL_REPORT.md) · [P2 回溯診斷](var/rc13/evidence/p2/FINAL_REPORT.md)
+[RC13 acceptance](var/rc13/evidence/FINAL_REPORT.md) · [P0 database inventory and recovery](var/rc13/evidence/data/FINAL_REPORT.md) · [RC11 refactor acceptance](var/rc13/evidence/refactor/FINAL_REPORT.md) · [Layered RC11 acceptance](var/refactor/layered-rc11/REPORT.md) · [Source verification](var/rc13/evidence/sources/FINAL_REPORT.md) · [P2 persistence diagnostic](var/rc13/evidence/p2/FINAL_REPORT.md)

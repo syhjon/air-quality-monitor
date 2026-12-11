@@ -1,13 +1,13 @@
-# 變更紀錄
+# Changelog
 
-## 尚未發布
+## Unreleased
 
-- 依領域規則、應用流程及轉接層拆分 RC11，從啟動組裝點注入資料存取、預測輸入及外部擷取操作。
-- 將 SQLite 查詢、租約及模型帳冊交易集中到持久化模組，共用一般回測與驗收快照的固定區域取樣規則。
-- 保留原啟動指令、公開函式簽章、HTTP 介面、地圖和資料庫。開發模式監看整個套件的 Python 路徑。
+- Split RC11 into domain rules, application workflows, and adapters. The startup composition root injects data access, forecast inputs, and external data acquisition.
+- Centralized SQLite queries, leases, and model ledger transactions in persistence modules. Standard backtests and validation snapshots now share the fixed-region sampling rules.
+- Preserved the existing launch commands, public function signatures, HTTP interfaces, map, and database behavior. Development mode watches Python files across the package.
 
-## 已完成的套件整理
+## Completed Package Migration
 
-- 將 RC11 主程式與既有模組移入可安裝的 `src/` 套件，保留工作區入口。
-- 抽離地圖 HTML，新增 SQLite 路徑設定，並沿用既有資料庫。
-- 新增架構文件、本機回歸測試的 GitHub Actions 設定與 `AGENTS.md`。
+- Moved the RC11 application and its modules into an installable `src/` package and kept the workspace launcher.
+- Extracted the map HTML, added a configurable SQLite path, and kept using existing databases.
+- Added architecture documentation, the GitHub Actions regression workflow, and `AGENTS.md`.

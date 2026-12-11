@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "air-quality-monitor"
+version = "2.0.0rc11"
+requires-python = ">=3.12"
+readme = "README.md"
+
+[project.scripts]
+air-quality-monitor = "air_quality_monitor.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+air_quality_monitor = ["*.sha256", "web/*.html"]

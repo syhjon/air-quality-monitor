@@ -3,6 +3,7 @@ from contextlib import closing, ExitStack, redirect_stdout
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -149,12 +150,11 @@ class SchedulingContracts(unittest.TestCase):
             update.assert_called_once()
 
     def test_cli_status_envelope_without_creating_a_database(self):
-        source = Path(app.__file__).resolve()
-        for name in ('app.py', *app.APP_MODULES, 'aq_rc11_compat.sha256'):
-            shutil.copyfile(source.with_name(name), self.path.with_name(name))
-        result = subprocess.run([sys.executable, '-B', str(self.path.with_name('app.py')),
-                                 '--automation-status'], text=True, capture_output=True, timeout=10)
+        launcher = Path(__file__).resolve().parents[1] / 'app.py'
+        result = subprocess.run([sys.executable, '-B', str(launcher), '--automation-status'],
+                                env=dict(os.environ, AIR_QUALITY_DB_PATH=str(self.path)),
+                                text=True, capture_output=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, '')
         self.assertEqual(json.loads(result.stdout), app.rc11_status())
-        self.assertFalse(self.path.with_name('air_quality.sqlite3').exists())
+        self.assertFalse(self.path.exists())

@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="zh-Hant-TW" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Air Quality Monitor · V2.0.0 RC9</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" defer></script>
+<script>
+try { const t=localStorage.getItem('air-quality-theme'); if(t==='light'||t==='dark') document.documentElement.dataset.theme=t; } catch(e) {}
+</script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#172638;font:15px/1.5 system-ui,sans-serif}main{max-width:1280px;margin:auto;padding:28px 20px}h1{margin:0;font-size:28px}h2{font-size:18px;margin:0 0 12px}p{margin:6px 0}header{margin-bottom:22px}.sub,small{color:#5c6d7d}.panel,.metric{background:white;border:1px solid #d9e2eb;border-radius:12px;padding:18px;margin-bottom:16px}.controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.field{display:flex;flex-direction:column;gap:5px}input,button,select{font:inherit;border:1px solid #aab9c9;border-radius:7px;padding:9px 12px;background:white;color:inherit}button{background:#175b85;color:white;border-color:#175b85;cursor:pointer}button.secondary{background:white;color:#175b85}button:disabled{opacity:.5;cursor:wait}input[type=number]{width:110px}input[type=text]{width:150px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}.metric{margin:0 0 16px}.metric strong{display:block;font-size:28px;font-variant-numeric:tabular-nums}.metric span{color:#5c6d7d}#status{overflow-wrap:anywhere;white-space:pre-wrap;margin-top:12px}#status.error{color:#a52727}.tablewrap{overflow:auto;max-height:62vh;border:1px solid #d9e2eb;border-radius:8px}table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{padding:9px 12px;border-bottom:1px solid #e6edf3;text-align:left}th{position:sticky;top:0;background:#e9f0f6;z-index:1;cursor:pointer}td:first-child,th:first-child{position:sticky;left:0;background:#f6f9fc}th:first-child{z-index:2;background:#e9f0f6}tr.center td{font-weight:700;background:#e5f2fb}td.num{text-align:right}tbody tr:hover td{background:#f0f7fb}.muted{color:#5c6d7d}a{color:#175b85}#centerInfo{overflow-wrap:anywhere;white-space:pre-wrap}#center{width:min(440px,75vw)}@media(max-width:650px){main{padding:16px 10px}.panel{padding:12px}}
+.ends{display:flex;justify-content:space-between;gap:12px}button.selected{background:#175b85;color:white}section[hidden]{display:none}
+/* V1.4 UI revisions: theme tokens and PM2.5 concentration color bands. */
+:root{color-scheme:dark;--bg:#10151d;--fg:#e5edf5;--muted:#a7b6c7;--panel:#1a222e;--border:#354354;--input:#121a24;--head:#253447;--rule:#394657;--accent:#8acaf4;--button:#175b85;--button-text:#fff;--error:#ff9999;--neutral-row:#1b2531;--neutral-ink:#b4c1d0;--neutral-stripe:#8594a6}
+:root[data-theme="light"]{color-scheme:light;--bg:#f3f6fa;--fg:#172638;--muted:#536578;--panel:#fff;--border:#d9e2eb;--input:#fff;--head:#e9f0f6;--rule:#d7e0e8;--accent:#175b85;--button:#175b85;--button-text:#fff;--error:#a52727;--neutral-row:#f1f4f7;--neutral-ink:#48596b;--neutral-stripe:#738398}
+body{background:var(--bg);color:var(--fg)}.sub,small,.muted,.metric span{color:var(--muted)}.panel,.metric{background:var(--panel);border-color:var(--border)}input,button,select{background:var(--input);border-color:var(--border);color:var(--fg)}button,button.selected{background:var(--button);border-color:var(--button);color:var(--button-text)}button.secondary:not(.selected){background:var(--input);color:var(--accent);border-color:var(--border)}button:focus-visible,input:focus-visible,select:focus-visible,th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}a{color:var(--accent)}#status.error,#autoStatus.error{color:var(--error)}.tablewrap{border-color:var(--border)}th,td{border-bottom-color:var(--rule)}th,th:first-child{background:var(--head)}#timeline{accent-color:var(--accent)!important}header .heading-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}#themeToggle{white-space:nowrap}details summary{cursor:pointer}
+.pm-legend{display:flex;flex-wrap:wrap;gap:6px 10px;margin:10px 0 4px}.pm-band{display:inline-flex;gap:6px;align-items:center;background:var(--row-bg);color:var(--row-ink);padding:4px 9px;border-radius:5px;border-left:4px solid var(--row-stripe);font-size:13px;font-weight:600;white-space:nowrap}
+[data-pm-band="good"]{--row-bg:#173d33;--row-ink:#a7f3d0;--row-stripe:#18a874}
+[data-pm-band="moderate"]{--row-bg:#403817;--row-ink:#ffe58a;--row-stripe:#f5d442}
+[data-pm-band="orange"]{--row-bg:#4b2d19;--row-ink:#ffd0a2;--row-stripe:#f69a3b}
+[data-pm-band="red"]{--row-bg:#4e2229;--row-ink:#ffb7bd;--row-stripe:#ef4350}
+[data-pm-band="purple"]{--row-bg:#39234e;--row-ink:#eac8ff;--row-stripe:#b66be3}
+[data-pm-band="maroon"]{--row-bg:#491d35;--row-ink:#ffc1de;--row-stripe:#bb396c}
+[data-pm-band="deep"]{--row-bg:#390f20;--row-ink:#ffc4cd;--row-stripe:#8e2644}
+[data-pm-band="missing"]{--row-bg:var(--neutral-row);--row-ink:var(--neutral-ink);--row-stripe:var(--neutral-stripe)}
+:root[data-theme="light"] [data-pm-band="good"]{--row-bg:#d5f3e4;--row-ink:#07583d}
+:root[data-theme="light"] [data-pm-band="moderate"]{--row-bg:#fff1b8;--row-ink:#694b00}
+:root[data-theme="light"] [data-pm-band="orange"]{--row-bg:#ffdfbd;--row-ink:#803a00}
+:root[data-theme="light"] [data-pm-band="red"]{--row-bg:#ffd5d9;--row-ink:#8e182a}
+:root[data-theme="light"] [data-pm-band="purple"]{--row-bg:#ead9fa;--row-ink:#602080}
+:root[data-theme="light"] [data-pm-band="maroon"]{--row-bg:#f0ccdf;--row-ink:#801748}
+:root[data-theme="light"] [data-pm-band="deep"]{--row-bg:#dfb4c2;--row-ink:#5d0c29}
+/* Opaque backgrounds keep the sticky first column readable while scrolling. */
+tbody tr[data-pm-band] td,tbody tr[data-pm-band] td:first-child,tbody tr.center[data-pm-band] td,tbody tr[data-pm-band]:hover td{background:var(--row-bg);color:var(--fg)}tbody tr[data-pm-band] td:first-child{box-shadow:inset 4px 0 var(--row-stripe);z-index:1}thead th:first-child{z-index:3}thead th{z-index:2}tbody tr[data-pm-band] td.pm-value{color:var(--row-ink);font-weight:700}tbody tr[data-pm-band]:hover td{box-shadow:inset 0 1px var(--row-stripe),inset 0 -1px var(--row-stripe)}tbody tr[data-pm-band]:hover td:first-child{box-shadow:inset 4px 0 var(--row-stripe),inset 0 1px var(--row-stripe),inset 0 -1px var(--row-stripe)}tbody tr.center td{font-weight:700}tbody tr.center td:first-child::after{content:' 中心';font-size:11px;color:var(--row-ink);margin-left:4px}.pm-label{font-size:11px;font-weight:500;margin-left:7px;color:var(--row-ink)}
+/* V1.5.0 map: a single canvas renderer and a reusable popup. */
+#sensorMap{height:clamp(360px,62vh,760px);width:100%;background:#c9d2d9;border:1px solid var(--border);border-radius:9px;isolation:isolate;z-index:0}
+:root[data-theme="dark"] #sensorMap{background:#24313d}
+:root[data-theme="dark"] #sensorMap .leaflet-tile-pane{filter:brightness(.68) saturate(.65)}
+#sensorMap .leaflet-popup-content-wrapper,#sensorMap .leaflet-popup-tip{background:var(--panel);color:var(--fg)}
+#sensorMap .leaflet-control-zoom a{background:var(--panel);color:var(--fg);border-color:var(--border)}
+#sensorMap .leaflet-control-attribution,#sensorMap .leaflet-control-scale-line{background:var(--panel);color:var(--fg);border-color:var(--border)}
+#sensorMap .leaflet-control-attribution a{color:var(--accent)}
+.map-popup p{margin:5px 0;overflow-wrap:anywhere}.map-popup strong{font-size:16px}.map-popup button{margin-top:8px;display:block}.map-message{min-height:1.5em;white-space:pre-wrap}.map-device{font:inherit;color:inherit;background:none!important;border:0!important;padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.trend-chart{height:320px;width:100%;position:relative;border:1px solid var(--border);border-radius:8px;background:var(--input)}#trendCanvas{width:100%;height:100%;display:block;cursor:crosshair}.trend-legend{display:flex;flex-wrap:wrap;gap:16px;margin:14px 0;color:var(--muted)}.trend-legend span{display:flex;align-items:center;gap:6px}.trend-legend i{width:20px;height:3px;display:inline-block}.trend-metrics{grid-template-columns:repeat(auto-fit,minmax(155px,1fr));margin:14px 0}.trend-metrics strong{overflow-wrap:anywhere}
+
+/* V1.6.1: map-first layout, in-map timeline, native collapsible secondary panels. */
+main{max-width:1800px;padding:10px 14px 22px}header{margin:0 0 10px}header .heading-row{gap:8px}h1{font-size:22px}header .sub{margin:2px 0;font-size:12px}header #themeToggle{padding:6px 10px}
+#mapPanel{padding:10px;margin-bottom:14px;scroll-margin-top:8px}#mapPanel h2{margin:0;font-size:16px}.map-toolbar{gap:8px;align-items:center;margin:7px 0}.map-toolbar button,.map-toolbar select{padding:5px 8px;font-size:13px}.map-toolbar label{font-size:13px;white-space:nowrap}#mapStatus{min-height:0;margin:5px 0;font-size:13px}#tileStatus:empty{display:none}#tileStatus,.map-coverage{font-size:12px;margin:5px 0}
+.map-stage{position:relative;isolation:isolate;--timeline-clearance:0px;overflow:hidden;border:1px solid var(--border);border-radius:9px}#sensorMap{height:clamp(450px,calc(100vh - var(--map-screen-offset, 200px) - 8px),920px);height:clamp(450px,calc(100dvh - var(--map-screen-offset, 200px) - 8px),920px);border:0;border-radius:0}
+.timeline-overlay{position:absolute;z-index:1000;bottom:24px;left:12px;right:12px;max-width:1200px;margin:0 auto;padding:10px 14px;color:var(--fg);background:var(--panel);background:color-mix(in srgb,var(--panel) 91%,transparent);border:1px solid var(--border);border-radius:10px;box-shadow:0 5px 20px #0004;backdrop-filter:blur(8px);touch-action:manipulation}
+.timeline-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.timeline-ranges,.timeline-actions{gap:6px;align-items:center}.timeline-current{display:flex;align-items:baseline;gap:7px;font-variant-numeric:tabular-nums}.timeline-current span{font-size:12px;color:var(--muted)}.timeline-current strong{font-size:19px;white-space:nowrap}.timeline-overlay button,.timeline-overlay input:not([type=range]){font-size:13px;padding:5px 8px}.timeline-overlay #timeline{display:block;height:26px;cursor:ew-resize;margin:5px 0 0;touch-action:pan-y}.timeline-overlay .ends small{font-size:11px;font-variant-numeric:tabular-nums}.timeline-actions{margin-top:7px}.timeline-actions .field{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:12px;margin-left:auto}.timeline-actions input{max-width:100%}
+#sensorMap .leaflet-bottom.leaflet-left{bottom:var(--timeline-clearance)}
+.folded-panel{padding:0}.folded-panel>summary{display:list-item;padding:16px 18px;font-size:18px;font-weight:700;cursor:pointer;user-select:none}.folded-panel>summary::marker{color:var(--accent)}.folded-panel>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:12px}.folded-panel[open]>summary{border-bottom:1px solid var(--border)}.fold-body{padding:16px 18px}.folded-panel[hidden]{display:none!important}
+@media(max-width:650px){main{padding:8px}.map-toolbar{gap:5px}#sensorMap{height:max(600px,calc(100dvh - var(--map-screen-offset, 245px) - 8px))}.timeline-overlay{left:6px;right:6px;bottom:24px;padding:8px}.timeline-top{gap:4px}.timeline-current strong{font-size:16px}.timeline-actions .field{margin-left:0;flex-wrap:wrap}.timeline-overlay button{padding:5px 7px}.folded-panel>summary,.fold-body{padding:12px}.timeline-overlay .ends small{font-size:10px}}
+
+/* V1.7 wind marker symbols show flow direction, not wind origin. */
+.wind-point{background:transparent;border:0;text-align:center;pointer-events:auto}.wind-arrow{display:block;color:#58d9ff;font:bold 25px/25px system-ui;text-shadow:0 1px 3px #07111d,0 0 3px #07111d}.wind-speed{display:block;color:#fff;font:bold 10px/12px system-ui;background:#15374de6;border-radius:4px;width:max-content;padding:0 3px;margin:auto}.leaflet-marker-icon.wind-point{cursor:pointer}#windStatus{font-size:12px;margin:4px 0;color:var(--accent)}
+
+/* V1.9.4: full browser viewport map; controls overlay rather than consume map height. */
+main{width:100%;max-width:none;padding:0 0 16px;margin:0}
+main>details{margin-left:14px;margin-right:14px}
+#mapPanel{margin:0 0 14px;padding:0;border:0;border-radius:0;scroll-margin-top:0;background:var(--bg)}
+.map-stage{width:100%;height:100vh;height:100dvh;border:0;border-radius:0;--timeline-clearance:0px;--top-clearance:0px}
+#sensorMap{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;border:0;border-radius:0}
+.map-top-overlay{position:absolute;top:8px;left:56px;right:12px;z-index:1000;max-height:38%;overflow:auto;overscroll-behavior:contain;padding:8px 12px;background:var(--panel);background:color-mix(in srgb,var(--panel) 89%,transparent);border:1px solid var(--border);border-radius:9px;box-shadow:0 3px 14px #0004;backdrop-filter:blur(6px)}
+.map-top-overlay header{margin:0}.map-top-overlay h1{font-size:17px}.map-top-overlay header .sub{font-size:11px}.map-top-overlay header #themeToggle{padding:4px 8px;font-size:12px}
+.map-top-overlay .map-toolbar{margin:4px 0;gap:5px 8px}.map-top-overlay .map-toolbar button,.map-top-overlay .map-toolbar select{padding:3px 6px;font-size:12px}.map-top-overlay .map-toolbar label{font-size:12px}
+#locationStatus,#mapStatus{font-size:12px;margin:2px 0;min-height:0}.map-top-overlay .pm-legend{gap:3px 5px;margin:4px 0 0}.map-top-overlay .pm-band{font-size:11px;padding:2px 5px;border-left-width:3px}
+.timeline-overlay{max-width:none;bottom:24px;left:10px;right:10px;max-height:43%;overflow:auto;overscroll-behavior:contain;padding:8px 12px}
+#mapPanel>.map-coverage,#mapPanel>#tileStatus,#mapPanel>small{margin:6px 14px;display:block}#mapPanel>#tileStatus:empty{display:none}
+@media(max-width:650px){main{padding:0 0 12px}main>details{margin-left:8px;margin-right:8px}.map-top-overlay{left:48px;right:6px;top:6px;padding:6px;max-height:38%}.timeline-overlay{left:6px;right:6px;padding:6px;max-height:45%}.map-top-overlay .pm-band{font-size:10px}}
+/* V1.9.4: translucent UI surfaces, not the observations or forecast rings. */
+.map-top-overlay,.timeline-overlay{background:color-mix(in srgb,var(--panel) 60%,transparent);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);box-shadow:0 3px 12px #0003;border-color:color-mix(in srgb,var(--border) 65%,transparent)}
+.map-top-overlay button.secondary:not(.selected),.timeline-overlay button.secondary:not(.selected),.map-top-overlay select,.timeline-overlay input:not([type=range]){background:color-mix(in srgb,var(--input) 60%,transparent)}
+.map-top-overlay button:not(.secondary),.map-top-overlay button.selected,.timeline-overlay button:not(.secondary),.timeline-overlay button.selected{background:color-mix(in srgb,var(--button) 74%,transparent)}
+.map-top-overlay .pm-band{background:color-mix(in srgb,var(--row-bg) 60%,transparent)}
+#sensorMap .leaflet-popup-content-wrapper,#sensorMap .leaflet-popup-tip,#sensorMap .leaflet-control-zoom a,#sensorMap .leaflet-control-attribution,#sensorMap .leaflet-control-scale-line{background:color-mix(in srgb,var(--panel) 68%,transparent)}
+#sensorMap .leaflet-popup-content-wrapper{backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+#sensorMap .map-popup button{background:color-mix(in srgb,var(--button) 74%,transparent)}
+.wind-speed{background:#15374da6}
+.map-top-overlay select option{background:var(--input);color:var(--fg)}
+:root[data-theme="dark"] .map-top-overlay,:root[data-theme="dark"] .timeline-overlay{--muted:#d2dfeb;--accent:#b2e0ff;text-shadow:0 1px 3px #0008}
+/* V1.9.4: independent, resizable map overlays. Keep the map itself full viewport. */
+.map-top-overlay,.timeline-overlay{display:flex;flex-direction:column;gap:0;overflow:hidden;padding:0;margin:0;right:auto;min-width:0;box-sizing:border-box;max-width:calc(100% - 24px)}
+.map-top-overlay{left:56px;top:8px;width:min(760px,calc(100% - 68px));height:310px;max-width:calc(100% - 68px);max-height:44%}
+.timeline-overlay{left:10px;bottom:24px;width:min(312px,calc(100% - 20px));height:118px;max-width:calc(100% - 20px);max-height:44%}
+.overlay-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;flex:0 0 auto;min-width:0;border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+.overlay-heading>button{display:flex;align-items:center;gap:6px;padding:3px 7px!important;font-size:12px!important;white-space:nowrap;min-width:0;text-align:left}
+.overlay-heading .timeline-current{margin-left:auto;min-width:0;gap:4px}.overlay-heading .timeline-current strong{font-size:14px}.overlay-heading .timeline-current span{font-size:11px}
+.overlay-body{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:5px 10px 9px;scrollbar-width:thin;overflow-wrap:anywhere}
+.overlay-body[hidden],.overlay-resize[hidden],#historyPanel[hidden]{display:none!important}
+.overlay-resize{position:absolute;right:0;bottom:0;width:22px;height:22px;z-index:1;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--accent)!important;cursor:nwse-resize;touch-action:none;user-select:none;font-size:17px!important;line-height:20px;text-shadow:0 1px 2px #0008}
+.timeline-overlay .overlay-resize{top:0;bottom:auto;cursor:nesw-resize}
+.timeline-overlay .overlay-heading{padding-right:26px}
+.map-top-overlay[data-collapsed=true],.timeline-overlay[data-collapsed=true]{width:max-content!important;height:auto!important;max-height:none;overflow:hidden}
+[data-collapsed=true]>.overlay-heading{border-bottom:0;padding-right:8px}
+.map-top-overlay .overlay-body{padding-bottom:22px}.timeline-overlay .overlay-body{padding-bottom:5px}
+.timeline-overlay .timeline-top{justify-content:flex-start}.timeline-overlay .timeline-actions{margin-top:3px;gap:4px}.timeline-overlay #timeline{height:22px;margin-top:2px}.timeline-overlay .ends small{font-size:10px}.timeline-overlay .timeline-actions .field{margin-left:0}.timeline-overlay button,.timeline-overlay input:not([type=range]){font-size:12px;padding:4px 6px}
+.timeline-overlay.compact-ui #fastCacheStatus,.timeline-overlay.compact-ui .timeline-actions{display:none!important}.timeline-overlay.compact-ui .timeline-top{margin-bottom:3px}.timeline-overlay.compact-ui .ends{margin-top:1px}
+@media(max-width:650px){.map-top-overlay{left:48px;top:6px;width:calc(100% - 54px);max-width:calc(100% - 54px)}.timeline-overlay{left:6px;width:min(312px,calc(100% - 12px));max-width:calc(100% - 12px);height:118px}.overlay-heading .timeline-current span{display:none}.overlay-heading .timeline-current strong{font-size:12px}.overlay-body{padding-left:6px;padding-right:6px}}
+#mapDataNotice{position:absolute;z-index:999;top:calc(var(--top-clearance,48px) + 8px);left:56px;max-width:calc(100% - 72px);box-sizing:border-box;padding:7px 10px;border-radius:7px;border:1px solid var(--border);background:color-mix(in srgb,var(--panel) 85%,transparent);color:var(--fg);font-size:12px;pointer-events:none;overflow-wrap:anywhere}#mapDataNotice[hidden]{display:none!important}
+</style></head><body><main>
+<section class="panel" id="mapPanel" aria-label="互動式空污地圖"><div class="map-stage" id="mapStage"><div id="sensorMap" aria-label="可縮放與拖曳的 PM2.5 感測器地圖"></div><div id="mapDataNotice" role="status" hidden></div><div id="mapTopOverlay" class="map-top-overlay" data-collapsed="true"><div class="overlay-heading"><button type="button" class="secondary" id="mapTopToggle" aria-expanded="false" aria-controls="mapTopBody">▸ 地圖工具與預測</button></div><div class="overlay-body" id="mapTopBody" hidden><header><div class="heading-row"><h1>Air Quality Monitor</h1><button type="button" class="secondary" id="themeToggle" aria-pressed="true">切換明亮模式</button></div><p class="sub">全臺政府微型感測器 · V2.0.0 RC8 · 歷史模型候選驗證與部署登錄</p></header>
+
+<div class="controls map-toolbar"><label>顯示範圍 <select id="mapScope"><option value="radius">搜尋半徑內</option><option value="all" selected>全部裝置（依資料來源）</option></select></label><button class="secondary" id="mapFit" type="button">縮放至顯示範圍</button><button class="secondary" id="mapCenter" type="button">回到搜尋中心</button><button class="secondary" id="locateMe" type="button">使用目前位置</button><label><input type="checkbox" id="mapMissing" checked> 顯示缺漏／異常</label><label><input type="checkbox" id="mapTiles" checked> 顯示底圖</label><label><input type="checkbox" id="mapWind" checked> 顯示風向風速</label><label><input type="checkbox" id="mapForecast" checked> 空污預測試算</label></div><div id="forecastMount"></div><template id="forecastTemplate"><div class="controls" style="align-items:center;margin:5px 0"><label>預測時間 <select id="forecastMinutes"><option value="5">+5 分鐘</option><option value="10">+10 分鐘</option><option value="15">+15 分鐘</option><option value="20">+20 分鐘</option><option value="25">+25 分鐘</option><option value="30" selected>+30 分鐘</option><option value="35">+35 分鐘</option><option value="40">+40 分鐘</option><option value="45">+45 分鐘</option><option value="50">+50 分鐘</option><option value="55">+55 分鐘</option><option value="60">+60 分鐘</option></select></label><label>擴散參數 K (m²/s，未校準) <select id="forecastDiffusion"><option>0</option><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label><label><input type="checkbox" id="forecastAssume" checked> 暫按風向來向／風速 m/s 自動試算（未驗證，可取消）</label><label><input type="checkbox" id="forecastDeployed"> 使用已部署候選（固定驗收範圍／預測長度）</label><button type="button" class="secondary" id="forecastRun">重新試算</button></div><p id="forecastStatus" class="muted" role="status">自動跟隨時間軸；若目標時間已存在於歷史資料，外圈直接顯示已知後續實測，否則才使用模型試算。實心為起點實測，虛線外圈為未來試算；有資料時的實線外圈為歷史後驗結果。</p></template><p id="windStatus" class="muted" role="status" hidden></p>
+<p id="locationStatus" class="muted" role="status">正在準備定位；雙擊地圖可重新選擇中心。</p><p id="mapStatus" class="muted map-message" role="status">等待目前時間點資料。</p><div id="mapLegend" class="pm-legend" aria-label="地圖 PM2.5 濃度色階"></div></div><button type="button" class="overlay-resize" id="mapTopResize" aria-label="調整地圖工具列寬度與高度，亦可使用方向鍵" title="拖曳調整寬高；方向鍵微調" hidden>◢</button></div><section id="historyPanel" class="timeline-overlay" aria-label="歷史時間軸" data-collapsed="false"><div class="overlay-heading"><button type="button" class="secondary" id="historyToggle" aria-expanded="true" aria-controls="historyBody">▾ 歷史時間軸</button><div class="timeline-current"><span>觀測時間</span><strong id="selectedTime">—</strong></div></div><div class="overlay-body" id="historyBody"><div class="timeline-top"><div class="controls timeline-ranges"><button type="button" data-range="24" class="secondary">24 小時</button><button type="button" data-range="72" class="secondary selected">72 小時</button><button type="button" data-range="168" class="secondary">7 天</button><button type="button" data-range="720" class="secondary">30 天</button></div><small id="fastCacheStatus" role="status" style="display:block;font-size:10px;line-height:1.2">歷史資料按需讀取（不背景預載）</small></div><input id="timeline" type="range" min="0" max="864" step="1" value="864" aria-label="歷史時間軸，每格五分鐘" style="width:100%;padding:0;accent-color:#175b85"><div class="ends"><small id="timelineStart">—</small><small id="timelineEnd">—</small></div><div class="controls timeline-actions"><button id="backHour" class="secondary">−1 小時</button><button id="backStep" class="secondary">−5 分鐘</button><button id="play" class="secondary">播放</button><button id="nextStep" class="secondary">+5 分鐘</button><button id="nextHour" class="secondary">+1 小時</button><button id="follow">即時跟隨中</button><label class="field">跳轉日期（台灣時間）<input type="datetime-local" id="dateJump" step="300"></label></div></div><button type="button" class="overlay-resize" id="historyResize" aria-label="調整歷史時間軸寬度與高度，亦可使用方向鍵" title="拖曳調整寬高；方向鍵微調">◥</button></section></div><p id="coverage" class="muted map-coverage">等待本機資料庫。</p><p id="tileStatus" class="muted" role="status"></p><small>圓點色階與裝置清單相同（單點 PM2.5 濃度，非正式 AQI）。藍色圓圈為查詢半徑，藍色外框為中心裝置，藍色十字為輸入座標。地圖使用同一時間點的本機資料；全臺模式不改變下方半徑統計。雙擊地圖任意位置，找最近的有效裝置作為中心（不再雙擊縮放）；點擊圓點查看詳細資料或設為中心；點擊表格裝置 ID 可定位。底圖由 OpenStreetMap 提供，僅載入目前視野。</small></section>
+<details class="panel folded-panel" id="spatialPanel"><summary><span>空間查詢</span></summary><template id="spatialTemplate"><div class="fold-body"><label class="field" style="max-width:340px;margin-bottom:12px">資料來源<select id="sourceMode"><option value="history">全臺 WoT 歷史／最新五分鐘</option><option value="city">臺中市舊版即時快照</option></select></label><form id="query" class="controls"><label class="field">裝置 ID 或 Google Maps 座標<input id="center" type="text" value="TC1033" placeholder="TC1033 或 24.184, 120.659" maxlength="200" required></label><label class="field">半徑（km）<input id="radius" type="number" min="0" max="100" step="0.1" value="10" required></label><button id="search" type="submit">查詢</button></form><p><small>座標請依緯度、經度順序輸入（可直接貼上 Google Maps 座標）。系統會找出最近的可用裝置，並以該裝置為中心計算半徑。</small></p><p id="centerInfo" class="muted">尚未查詢。</p>
+<div class="metrics"><div class="metric"><span>範圍內裝置（含中心）</span><strong id="count">—</strong></div><div class="metric"><span>全部裝置</span><strong id="total">—</strong></div><div class="metric"><span>平均 PM2.5</span><strong id="mean">—</strong><small>μg/m³</small></div><div class="metric"><span>最低 PM2.5</span><strong id="min">—</strong><small>μg/m³</small></div><div class="metric"><span>最高 PM2.5</span><strong id="max">—</strong><small>μg/m³</small></div></div>
+</div></template><div id="spatialMount"></div></details>
+<details class="panel folded-panel" id="devicePanel"><summary><span>裝置清單</span></summary><template id="deviceTemplate"><div class="fold-body"><div id="pmLegend" class="pm-legend" aria-label="PM2.5 濃度色階"></div><p><small>色階為 PM2.5 單點濃度（μg/m³）視覺提示，參照 <a href="https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx" target="_blank" rel="noopener">2025 年起環境部 AQI 濃度門檻</a>，非正式 AQI 或健康分級；歷史時點亦統一使用新版門檻。</small></p><p class="muted" id="summary">點擊欄位標題可以排序。</p><div class="controls" style="margin:12px 0;align-items:center"><label>每頁 <select id="pageSize"><option>50</option><option>100</option><option>250</option><option>500</option><option>1000</option></select> 筆</label><button class="secondary" id="prevPage">上一頁</button><span id="pageInfo" class="muted"></span><button class="secondary" id="nextPage">下一頁</button></div><div class="tablewrap"><table><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div><p><small>距離依公開座標計算，非道路距離。PM2.5 為各裝置快照原始值；平均為有效數值的簡單算術平均，非官方 AQI。地點優先採 WoT 裝置清單；缺漏時以臺中市官方清單同名且座標相距 100 m 內的唯一裝置補充。地點為現有清單描述，非歷史地址。未提供地點可點選座標開啟地圖。歷史座標缺少時使用已保存的裝置清單座標，可能與當時位置不同。異常狀態排除於統計。</small></p></div></template><div id="deviceMount"></div></details>
+<details class="panel folded-panel" id="trendPanel"><summary><span>歷史濃度趨勢及統計分析</span></summary><template id="trendTemplate"><div class="fold-body">
+<div class="controls" style="align-items:center"><button type="button" class="secondary" id="trendRefresh">重新計算本機趨勢</button><label>圖表解析度 <select id="trendResolution"><option value="auto">自動（24/72 小時：5 分鐘；7/30 天：1 小時）</option><option value="5">5 分鐘</option><option value="60">1 小時</option></select></label><label><input type="checkbox" id="trendEnvelope" checked> 最低／最高濃度</label><label><input type="checkbox" id="trendCenter" checked> 中心裝置</label></div>
+<p id="trendScope" class="muted">等待全臺歷史空間查詢。</p><p id="trendStatus" class="muted" role="status" aria-live="polite">尚未計算。</p>
+<div class="metrics trend-metrics"><div class="metric"><span>區域期間平均</span><strong id="trendMean">—</strong><small>μg/m³</small></div><div class="metric"><span>最低濃度</span><strong id="trendMin">—</strong><small>μg/m³</small></div><div class="metric"><span>最高濃度</span><strong id="trendMax">—</strong><small>μg/m³</small></div><div class="metric"><span>有效觀測</span><strong id="trendCount">—</strong><small>裝置 × 時點</small></div><div class="metric"><span>區域時點覆蓋率</span><strong id="trendCoverage">—</strong><small id="trendCoverageDetail">有有效值 / 應有時點</small></div><div class="metric"><span>濃度 ≥30.5 的比例</span><strong id="trendHigh">—</strong><small>有效觀測中所占比例</small></div></div>
+<div class="trend-legend"><span><i style="background:#369ef3"></i> 區域平均</span><span><i style="background:#e6a23c"></i> 中心裝置</span><span><i style="background:#8798aa"></i> 最低／最高範圍</span></div>
+<div class="trend-chart"><canvas id="trendCanvas" role="img" aria-label="區域 PM2.5 歷史趨勢；下方摘要提供各時間點數據"></canvas></div><p id="trendDetail" class="muted" role="status">移動滑鼠查看數值；點擊有資料的時點可同步時間軸及地圖。</p>
+<small>固定以目前解析出的中心裝置座標和半徑分析整個視窗；位置採歷史座標優先，缺漏時使用現有清單座標。期間平均以所有有效裝置觀測值加權（每筆等權）；小時平均同樣以有效觀測加權，最低／最高為該時段原始有效值。缺漏不補零；時點覆蓋率只代表區域至少一筆有效值，不代表所有裝置完整。資料僅來自本機 SQLite，單點濃度與比例非正式 AQI 或健康判定。</small></div></template><div id="trendMount"></div></details>
+<details class="panel folded-panel" id="backtestPanel"><summary><span>歷史回測、參數比較、網格風場、環境因子、候選驗證 · V2.0 RC11</span></summary><template id="backtestTemplate"><div class="fold-body">
+<p class="muted" id="btScope">使用目前地圖搜尋中心與半徑，固定區域進行回測。</p>
+<div class="controls"><label class="field">最早起算時間（台灣）<input type="datetime-local" id="btStart" step="300"></label><label class="field">最後起算時間（台灣）<input type="datetime-local" id="btEnd" step="300"></label><label class="field">預測長度<select id="btHorizon"><option>5</option><option>10</option><option>15</option><option>20</option><option>25</option><option selected>30</option><option>35</option><option>40</option><option>45</option><option>50</option><option>55</option><option>60</option></select></label><label class="field">抽樣間隔（分鐘）<select id="btStride"><option>5</option><option>10</option><option>15</option><option>30</option><option selected>60</option><option>120</option><option>180</option><option>360</option><option>720</option><option>1440</option></select></label><label class="field">擴散 K（m²/s）<select id="btK"><option>0</option><option>25</option><option selected>50</option><option>100</option><option>200</option></select></label></div>
+<div class="controls" style="align-items:center;margin:8px 0"><label class="field">回測模式<select id="btMode"><option value="single">單組回測（原功能）</option><option value="compare" selected>多組參數比較</option><option value="grid">網格風場 vs. IDW（固定 K）</option><option value="environment">環境因子殘差修正 vs. IDW（固定 K）</option><option value="release">V2.0 RC1 候選驗證（IDW K）</option><option value="unified">V2.0 RC6 統一模型驗收</option></select></label><div id="btCandidates"><span>候選 K（m²/s）：</span> <label><input type="checkbox" data-bt-k="0" checked> 0</label> <label><input type="checkbox" data-bt-k="25" checked> 25</label> <label><input type="checkbox" data-bt-k="50" checked> 50</label> <label><input type="checkbox" data-bt-k="100" checked> 100</label> <label><input type="checkbox" data-bt-k="200" checked> 200</label></div></div>
+<div id="btUnifiedOptions" hidden><p class="muted">60% 校準（僅訓練環境模型、檢查基準資料）、20% 篩選（所有候選共同配對、依 MAE 選出一組）、20% 最終測試（鎖定候選與 K=50、持續性）。沿用 RC1 門檻；不自動部署。網格及環境候選固定 K=50，缺漏不替換、不自動剔除。只讀封存網格，請先用獨立網格模式下載。反覆使用同一測試期間會破壞保留期意義。</p><label><input type="checkbox" id="btUnifiedGrid"> 納入網格風場 K=50</label>　<label><input type="checkbox" id="btUnifiedEnvironment"> 納入環境修正 K=50</label></div><p id="btReleaseInfo" hidden class="muted">候選驗證：60% 校準、20% 篩選、20% 最終測試；跨界排除。候選須含 K=50。各階段至少 100 共同配對、10 有效時點、80% 共同覆蓋率及時點覆蓋率；篩選／測試 MAE 須較持續性改善至少 5%，RMSE 不劣於持續性，MAE/RMSE 不劣於 K=50。篩選未通過不執行最終測試。僅本機回溯研究，不自動部署；反覆使用同一測試期會失去保留期意義。</p><p id="btSplitInfo" class="muted">比較模式：前 70% 起算時點校準，後 30% 驗證；排除校準目標時間碰到驗證期的時點。以共同配對 MAE 最低選出候選 K，驗證結果不反向調參，也不自動套用。</p>
+<p><label><input type="checkbox" id="btAssume"> 我同意以暫定風向來向及 m/s 假設進行實驗性回測。</label></p>
+<div class="controls" style="align-items:center"><button id="btRun" type="button">開始回測</button><button id="btCancel" type="button" class="secondary" disabled>取消</button><button id="btExport" type="button" class="secondary" disabled>匯出 CSV</button><span id="btCount" class="muted"></span></div>
+<div id="btGridOptions" hidden><p class="muted">網格風場以台灣時間 00/06/12/18 時區塊向後持有，U 向東、V 向北，暫按 m/s。事後下載的資料無法證明起算時已公開；僅供回溯研究。缺漏不以 IDW 代填。固定 K 比較，不改地圖模型。</p><label><input type="checkbox" id="btGridAssume"> 確認上述網格假設及限制</label><br><label><input type="checkbox" id="btGridDownload"> 允許本次回測向官方下載缺少的六小時網格並保存至 SQLite（不勾只讀本機）</label></div><div id="btEnvironmentOptions" hidden><p class="muted">獨立環境比較模式：前 70% 校準、後 30% 保留驗證；RC3 統一驗收則採 60% 校準、20% 篩選、20% 測試。皆排除跨界目標，使用起算時已聲明可取得的環境特徵。固定 K（RC3 為 50），原 IDW 預測加上校準所得殘差修正。不修改地圖模型。缺漏不補零。RC2 提供本機 CLI 轉換器（TEDS CSV、DTM XYZ/CSV、CODiS 逐時日報 CSV 或具公開時間的逐時 CSV）。先轉為標準 JSON，再匯入。CODiS 次日中午公開代理通常不符合模型 60 分鐘新鮮度。</p><div class="controls"><label class="field">環境資料 JSON（最多 8 MiB）<input id="btEnvironmentFile" type="file" accept=".json,application/json"></label><label class="field">或本機資料集 SHA-256<input id="btEnvironmentId" type="text" maxlength="64" placeholder="曾匯入的資料集識別碼"></label><button id="btEnvironmentTemplate" type="button" class="secondary">下載格式範例</button></div><details><summary>RC2 官方資料轉換方式（在終端機執行）</summary><pre>python3 app.py --environment-template env-manifest.json
+python3 app.py --environment-manifest env-manifest.json --environment-output environment.json</pre><p class="muted">填妥 manifest 的檔名、單位、座標、涵蓋範圍、版本與公開時間證據。輸出包含 .report.json；確認報告後選取 environment.json。可加 --environment-import 寫入 SQLite 並使用 SHA-256。轉換不啟動伺服器、不下載、不修改預測模型。</p></details><p><a href="https://data.gov.tw/dataset/152689" target="_blank" rel="noopener">TEDS 網格排放</a> · <a href="https://data.gov.tw/dataset/178729" target="_blank" rel="noopener">內政部 DTM</a> · <a href="https://codis.cwa.gov.tw/" target="_blank" rel="noopener">CWA CODiS</a></p><label><input type="checkbox" id="btEnvironmentAssume"> 確認來源、單位、涵蓋範圍、有效及公開時間由匯入者核對；不視事後資料為已驗證的即時預測。</label></div><p id="btStatus" role="status" aria-live="polite">尚未開始。不會自動下載或計算。</p><progress id="btProgress" value="0" max="1" style="width:100%"></progress><div id="btResults"></div><details id="modelRegistry"><summary>RC11 模型登錄、實驗性部署及前瞻評分</summary><p class="muted">Python 排程須在啟動時明確啟用。<a href="/api/automation/status" target="_blank" rel="noopener">查看自動封存及前瞻排程狀態（JSON）</a>；不自動輪詢。</p><p class="muted">融合候選：先在終端機以 --register-fusion-model rc9-model.json --register-pm25-report pm25-fusion.json --register-wind-report wind-fusion.json --register-confirm 重算登錄，再重新整理；不自動部署。僅供實驗。</p><p class="muted">統一驗收結果自動保存。本登錄簿的已暴露時段不得再作新候選的獨立最終測試；登錄簿建立前或其他回測模式看過的時段須自行排除。回溯通過不等於正式科學驗證。僅在地圖勾選使用部署候選時生效，不符合驗收中心、半徑或預測長度時不代填。前瞻預測只保存首次在目標時間之前發出的結果，評分使用首批可配對實測，不事後重算。</p><div class="controls"><button id="registryRefresh" class="secondary" type="button">讀取登錄簿</button><select id="registrySelect" aria-label="驗收紀錄"></select><label><input type="checkbox" id="registryConfirm"> 確認真實資料來源、未曾使用保留期調參及實驗限制</label><button id="registryDeploy" type="button">部署選取候選</button><button id="registryRollback" class="secondary" type="button">回復上一部署</button><button id="registryReset" class="secondary" type="button">停用部署</button><button id="registryScore" class="secondary" type="button">評分下一批前瞻預測</button><button id="registryReliability" class="secondary" type="button">統計可靠度／劣化警示</button><button id="registryWeather" class="secondary" type="button">即時氣象封存狀態</button><button id="registryExport" class="secondary" type="button">匯出完整驗收 JSON</button></div><p id="registryStatus" role="status" class="muted"></p><div id="registryResults"></div><div id="registryScores"></div><div id="registryDiagnostics"></div><details><summary>RC5 氣象封存及匯出操作</summary><p class="muted">需明確啟用 Python 氣象封存；每 10 分鐘查詢 CWA 逐時資料。原始回應、首次取得時間保存於 SQLite，不在 Chrome 預載。氣象資料輸出需既有環境資料集 SHA-256；僅取符合一小時雨量及公開時間限制的資料，不變更已部署模型。</p><pre>python3 app.py --dev --weather-archive
+python3 app.py --weather-export BASE_SHA256 --weather-start 2026-12-01T00:00:00+08:00 --weather-end 2026-12-08T00:00:00+08:00 --environment-output weather-environment.json --environment-import</pre><p class="muted">BASE_SHA256 請替換為既有環境資料集識別碼；官方公開連結的授權參數可能失效，可選擇以環境變數 CWA_API_KEY 提供自己的授權碼。統計使用最近 28 個完整台灣日，1／2／3 日移動區塊 Bootstrap，僅作研究警示，不自動退役。</p></details></details><p class="muted">V1.11：回測完成後可按方位、距離、局部插值風速及起算時段查看分組結果；不自動調整模型參數。</p>
+<p><small>最長 30 天、最多 288 個起算時點；預測長度與抽樣間隔皆以分鐘計。僅讀本機已存在資料；同一硬體 ID 的有效起算與驗證觀測、座標差 ≤100 m，才屬可評估樣本。模型與「未來濃度等於起算濃度」基準使用完全相同的配對；覆蓋率以所有可評估配對為分母。非逐點獨立樣本，重疊預測與空間相關性使結果不能直接解讀為顯著性檢定。歷史缺少座標時使用目前清單；資料可能事後修訂，風向及單位尚未驗證，故為回溯試算而非嚴格當時可取得資料的作業回測。多組比較採時間順序切分，共同比較樣本為所有 K 都能預測的有效配對；另列每組覆蓋率。時間切分不是統計獨立性保證；反覆查看驗證結果再調參會使該期間失去獨立驗證用途。</small></p>
+</div></template><div id="backtestMount"></div></details>
+<details class="panel folded-panel" id="capturePanel"><summary><span>自動擷取狀態</span></summary><template id="captureTemplate"><div class="fold-body"><p id="autoStatus" role="status" aria-live="polite">正在連接本機服務…</p><p id="status" role="status" aria-live="polite">等待首筆資料。</p><small>來源：<a href="https://wot.moenv.gov.tw/" target="_blank" rel="noopener">環境部空氣網 WoT</a>。歷史原始資料保存於專案 SQLite，Chrome 只讀取本機時間點。</small><details><summary>RC6 東亞多來源資料封存（手動）</summary><p class="muted">新增 CAMS、NASA GEOS-CF、NOAA GFS、ECMWF IFS 區域模式資料；不替換 WoT 實測、不自動下載、不融合、不在 Chrome 預載。<a href="/api/regional/status" target="_blank" rel="noopener">查看四來源封存狀態（JSON）</a></p><pre>python3 app.py --regional-status
+python3 app.py --regional-fetch cams --regional-noncommercial --regional-bbox 118,22,123,26 --regional-spacing 1
+python3 app.py --regional-fetch geos --regional-run 2026-12-09T09:00:00Z --regional-bbox 118,22,123,26
+python3 app.py --regional-fetch gfs --regional-run 2026-12-09T00:00:00Z --regional-step 3 --regional-bbox 118,22,123,26
+python3 app.py --regional-fetch ifs --regional-run 2026-12-09T00:00:00Z --regional-step 3 --regional-bbox 118,22,123,26</pre><p class="muted">RC7 新增 --regional-fusion pm25 或 wind 離線偏差與權重校準。使用 --regional-fusion-start / --regional-fusion-end 指定目標期間，--regional-fusion-lead 指定提前時間，--regional-output 保存報告。PM2.5 取得時間限制模式須明確同意 --regional-fusion-allow-unknown-run；事後比較可選 --regional-fusion-retrospective。權重不會套用至正式模型。時間為指令範例，須依官方實際已發布的模式週期更換。CAMS 免費 API 限非商業使用並標註 CAMS/Open-Meteo；GFS/IFS 需選用 ecCodes 解碼器，未安裝仍保存原始 GRIB2，安裝後以 --regional-redecode ATTEMPT_ID 離線重試。NASA 使用官方 OPeNDAP 的固定起算資料集。所有實際 API 回應相容性仍須驗證。比較使用 --regional-compare pm25 或 wind、--regional-valid、--regional-bbox、--regional-spacing；時間及距離容許差須明確核對。不代表模型準確率。</p><p class="muted">RC8 唯讀端對端驗收：<code>python3 app.py --release-audit --release-audit-start ISO8601 --release-audit-end ISO8601 --release-audit-output audit.json</code>。可另指定 --release-audit-pm25-report、--release-audit-wind-report、--release-audit-model 重算及核對證據。未通過會回傳退出碼 1；不下載、不改寫資料庫、不部署模型。</p></details><details id="backupPanel"><summary>舊版臺中市資料備用操作（非必要）</summary><template id="backupTemplate"><div class="controls"><button id="load">立即擷取</button><label class="field">或匯入 JSON<input id="file" type="file" accept=".json,application/json"></label></div></template><div id="backupMount"></div></details></div></template><div id="captureMount"></div></details>
+</main><script>
+const $=id=>document.getElementById(id);
+const themeRoot=document.documentElement;
+function setTheme(theme){
+  const dark=theme!=='light';
+  themeRoot.dataset.theme=dark?'dark':'light';
+  $('themeToggle').textContent=dark?'切換明亮模式':'切換夜間模式';
+  $('themeToggle').setAttribute('aria-pressed',String(dark));
+  $('themeToggle').setAttribute('aria-label',dark?'夜間模式已啟用，切換明亮模式':'明亮模式已啟用，切換夜間模式');
+  try{localStorage.setItem('air-quality-theme',themeRoot.dataset.theme)}catch(e){}
+}
+$('themeToggle').onclick=()=>{setTheme(themeRoot.dataset.theme==='dark'?'light':'dark');drawTrend()};
+setTheme(themeRoot.dataset.theme);
+// Concentration display bands only; this is not an AQI calculation.
+const PM_BANDS=[
+  {id:'good',max:124,label:'綠',range:'0–12.4'},
+  {id:'moderate',max:304,label:'黃',range:'12.5–30.4'},
+  {id:'orange',max:504,label:'橘',range:'30.5–50.4'},
+  {id:'red',max:1254,label:'紅',range:'50.5–125.4'},
+  {id:'purple',max:2254,label:'紫',range:'125.5–225.4'},
+  {id:'maroon',max:3254,label:'褐紅',range:'225.5–325.4'},
+  {id:'deep',max:Infinity,label:'深褐紅',range:'≥325.5'}
+];
+const PM_MISSING={id:'missing',label:'無有效值',range:'缺漏／異常'};
+function pmBand(value,flag){
+  if(flag||typeof value!=='number'||!Number.isFinite(value)||value<0)return PM_MISSING;
+  // Decimal rounding to one place for band selection; keep original value for display/sort.
+  const tenths=Math.round((value+Number.EPSILON*Math.max(1,value))*10);
+  return PM_BANDS.find(b=>tenths<=b.max)||PM_BANDS[PM_BANDS.length-1];
+}
+function fillLegend(target){for(const band of [...PM_BANDS,PM_MISSING]){const item=document.createElement('span');item.className='pm-band';item.dataset.pmBand=band.id;item.textContent=band.range+' '+band.label;target.append(item)}}
+fillLegend($('mapLegend'));
+const cols=[['id','裝置 ID'],['landmark','地點'],['distance_m','距離 (m)'],['pm25','PM2.5 (μg/m³)'],['lat','緯度'],['lon','經度'],['time','觀測時間']];
+let current=null,sortKey='distance_m',asc=true,page=1,pageSize=50,range=72,windowEnd=null,selected=null,follow=true,mode='history',queryVersion=0,queryController=null,seenRevision=-1,seenCity=-1,seenSlot=null,pollRunning=false,sliderTimer=null,playTimer=null;
+let activeCenter='TC1033',activeRadius='10',locationGeneration=0,pendingCenterFocus=false,pendingCenterRadiusFit=false,mapScopeFitPending=false;
+// Always resolve a fresh startup center. Preserve radius, not prior GPS coordinates.
+try{const saved=JSON.parse(sessionStorage.getItem('air-quality-query')||'null');if(saved&&typeof saved.radius==='string'&&saved.radius.trim()!==''&&Number.isFinite(Number(saved.radius))&&Number(saved.radius)>=0&&Number(saved.radius)<=100)activeRadius=saved.radius}catch(e){}
+let spatialMessage='尚未查詢。';
+function setLocationStatus(message){$('locationStatus').textContent=message}
+function selectCenter(value,reason,focus=true,radiusFit=false){
+  locationGeneration++;activeCenter=value;
+  if($('center'))$('center').value=value;
+  if($('radius')&&$('radius').checkValidity())activeRadius=$('radius').value;
+  pendingCenterFocus=focus;pendingCenterRadiusFit=radiusFit;page=1;
+  try{sessionStorage.setItem('air-quality-query',JSON.stringify({radius:activeRadius}))}catch(e){}
+  resetTrend('搜尋中心已變更，等待查詢。');setLocationStatus(reason);query();
+}
+function locateCurrent(startup=false){
+  const generation=++locationGeneration;
+  setLocationStatus('正在取得瀏覽器目前位置…'+(startup?'等待期間先使用 TC1033。':''));
+  const fail=message=>{
+    if(generation!==locationGeneration)return;
+    selectCenter('TC1033',message+'；改用 TC1033，無有效觀測時依距離備援。',true,startup);
+  };
+  if(!navigator.geolocation||!window.isSecureContext){fail('目前瀏覽器環境不支援定位');return}
+  try{navigator.geolocation.getCurrentPosition(pos=>{
+    if(generation!==locationGeneration)return;
+    const lat=pos.coords.latitude,lon=pos.coords.longitude;
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180){fail('定位座標無效');return}
+    const accuracy=Number.isFinite(pos.coords.accuracy)?'（估計定位誤差 '+Math.round(pos.coords.accuracy)+' m）':'';
+    selectCenter(lat.toFixed(7)+', '+lon.toFixed(7),'已取得目前位置'+accuracy+'，正在依直線距離選擇有效裝置。',true,startup);
+  },error=>fail(error.code===1?'定位權限未開放':error.code===3?'定位逾時':'無法取得目前位置'),{enableHighAccuracy:false,timeout:8000,maximumAge:0})}
+  catch(e){fail('瀏覽器定位失敗')}
+}
+$('locateMe').onclick=()=>locateCurrent(false);
+// Late geolocation callbacks must never overwrite a user's explicit choice.
+
+let lastMessage={message:'等待首筆資料。',error:false},pollError='';
+function status(message,error=false){lastMessage={message,error};const el=$('status');if(el&&$('capturePanel').open){el.textContent=message;el.classList.toggle('error',error)}}
+async function request(path,options){
+  const method=options?.method||'GET',bounded=method==='GET'||path==='/api/history/range';
+  if(!bounded){const response=await fetch(path,{cache:'no-store',...options});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);return data;}
+  const ctrl=new AbortController(),outer=options?.signal;let expired=false;
+  const abort=()=>ctrl.abort();if(outer?.aborted)abort();else outer?.addEventListener('abort',abort,{once:true});
+  const timeout=setTimeout(()=>{expired=true;ctrl.abort();},(path.startsWith('/api/forecast?')||path==='/api/forecast/deployed')?90000:30000);
+  try{const response=await fetch(path,{cache:'no-store',...options,signal:ctrl.signal});const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);return data;}
+  catch(e){if(expired&&!outer?.aborted)throw Error('本機請求逾時，請稍後重試。');throw e;}
+  finally{clearTimeout(timeout);outer?.removeEventListener('abort',abort);}
+}
+function fmt(v,n=2){return v==null?'—':Number(v).toFixed(n)}
+const observationFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function observationTime(value){
+  if(value==null||String(value).trim()==='')return '—';
+  let input=String(value).trim().replace(' ','T');
+  // The city feed can omit the offset; its observation times are Taiwan local time.
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(input))input+='+08:00';
+  const date=new Date(typeof value==='number'?value:input);
+  if(!Number.isFinite(date.getTime()))return '—';
+  const p=Object.fromEntries(observationFormatter.formatToParts(date).map(({type,value})=>[type,value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+function localTime(value){return value?new Date(typeof value==='number'?value*1000:value).toLocaleString('zh-TW',{hour12:false,timeZone:'Asia/Taipei'}):'—'}
+function dateInput(value){return new Date((value+28800)*1000).toISOString().slice(0,16)}
+function renderSpatial(){
+  if(!$('spatialPanel').open||!$('centerInfo'))return;
+  const data=current;
+  for(const key of ['count','total'])$(key).textContent=data?data[key].toLocaleString():'—';
+  for(const key of ['mean','min','max'])$(key).textContent=data?fmt(data[key]):'—';
+  if(!data){$('centerInfo').textContent=spatialMessage;return;}
+  const centerLine=`${data.center.id} · ${data.center.landmark||'未提供地點'} · ${data.center.lat}, ${data.center.lon} · 半徑 ${data.radius} km`;
+  const o=data.origin;$('centerInfo').textContent=o.mode==='coordinates'?`輸入座標：${fmt(o.lat,7)}, ${fmt(o.lon,7)}\n最近裝置：${centerLine}\n輸入座標至中心裝置：${fmt(o.distance_m,1)} m（搜尋半徑由裝置起算）`:o.mode==='fallback'?`${o.reason}\n備援中心：${centerLine}\n距 TC1033 參考位置：${fmt(o.distance_m,1)} m`:centerLine;
+}
+function clearResult(message){clearForecast();if(forecastLayer){forecastLayer.clearLayers();forecastMarkers.clear();forecastLayer=null;}current=null;spatialMessage=message;if(mode==='history')queueWind();btScope();clearSensorMap(message);const notice=$('mapDataNotice');notice.textContent=message;notice.hidden=false;renderSpatial();drawRows()}
+function render(data){current=data;$('mapDataNotice').hidden=true;btScope();safeMapUpdate(data);renderSpatial();acceptTrendAnchor(data);drawRows();if(mode==='history')queueWind()}
+function drawRows(){if(!$('devicePanel').open||!$('body'))return;const data=current;if(data){$('summary').textContent=`${data.count.toLocaleString()} 台裝置，${data.valid_pm_count.toLocaleString()} 台有有效候選 PM2.5。`+(mode==='history'?` 此時間點原始區塊 ${data.source_devices.toLocaleString()} 台，${data.unmapped.toLocaleString()} 筆無可用座標，未納入空間查詢。`:'')+' 點擊表頭排序。'}else{$('summary').textContent=spatialMessage}const rows=current?[...current.rows]:[];rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];if(x==null)return y==null?a.id.localeCompare(b.id):1;if(y==null)return -1;const cmp=typeof x==='number'?x-y:String(x).localeCompare(String(y),'zh-Hant');return (asc?cmp:-cmp)||a.id.localeCompare(b.id)});const pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(Math.max(page,1),pages);const offset=(page-1)*pageSize;const frag=document.createDocumentFragment();for(const r of rows.slice(offset,offset+pageSize)){const tr=document.createElement('tr');const band=pmBand(r.pm25,r.flag);tr.dataset.pmBand=band.id;if(r.id===current.center.id)tr.className='center';for(const [key] of cols){const td=document.createElement('td');const value=r[key];td.textContent=value==null?'—':key==='distance_m'?fmt(value,0):key==='pm25'?fmt(value):key==='time'?observationTime(value):String(value);if(typeof value==='number')td.className='num';if(key==='id'){const link=document.createElement('button');link.type='button';link.className='map-device';link.textContent=String(value);link.title='在空污地圖定位此裝置';link.onclick=()=>focusMapRow(r);td.replaceChildren(link)}if(key==='landmark'){const label=String(value||'').trim();td.textContent='';if(label){td.textContent=label;td.title=r.landmark_source||(mode==='city'?'臺中市官方清單地點':'WoT 裝置清單（非歷史地址）')}else{const link=document.createElement('a');link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.lat+','+r.lon);link.target='_blank';link.rel='noopener noreferrer';link.textContent='未提供地點 · 查看地圖';td.append(link);td.title='官方清單缺少地點；依此列座標開啟 Google Maps'}}if(key==='pm25'){td.classList.add('pm-value');const label=document.createElement('span');label.className='pm-label';label.textContent=band.label;td.append(label);td.title='PM2.5 濃度色階：'+band.range+'（非 AQI）'+(r.flag?'；原始狀態：'+r.flag:'');}if(key==='lat'||key==='lon')td.title=r.position_source||'公開座標';tr.append(td)}frag.append(tr)}$('body').replaceChildren(frag);$('pageInfo').textContent=`第 ${page} / ${pages} 頁｜${rows.length?offset+1:0}–${Math.min(offset+pageSize,rows.length)} / ${rows.length.toLocaleString()} 筆`;$('prevPage').disabled=page<=1;$('nextPage').disabled=page>=pages;drawHead()}
+function drawHead(){const frag=document.createDocumentFragment();for(const [key,label] of cols){const th=document.createElement('th');th.scope='col';th.textContent=label+(key===sortKey?(asc?' ↑':' ↓'):'');th.tabIndex=0;const action=()=>{if(sortKey===key)asc=!asc;else{sortKey=key;asc=true}page=1;drawRows()};th.onclick=action;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action()}};frag.append(th)}$('head').replaceChildren(frag)}
+function bindDevice(){fillLegend($('pmLegend'));$('pageSize').value=String(pageSize);$('pageSize').onchange=()=>{pageSize=Number($('pageSize').value);page=1;drawRows()};$('prevPage').onclick=()=>{page--;drawRows()};$('nextPage').onclick=()=>{page++;drawRows()};drawRows()}
+function showTimeline(){queueWind();if(windowEnd==null||selected==null)return;const start=windowEnd-range*3600;const slider=$('timeline');slider.max=range*12;slider.value=Math.max(0,Math.min(range*12,(selected-start)/300));$('timelineStart').textContent=observationTime(start*1000);$('timelineEnd').textContent=observationTime(windowEnd*1000);$('selectedTime').textContent=observationTime(selected*1000);$('dateJump').value=dateInput(selected);$('follow').textContent=follow?'即時跟隨中':'回到最新';for(const b of document.querySelectorAll('[data-range]'))b.classList.toggle('selected',Number(b.dataset.range)===range);drawTrend()}
+
+// V1.9.7.4: active tab only. Raw concentration cache is independent of center,
+// radius and city metadata. Long ranges keep a bounded neighborhood.
+const FAST_PREFETCH_ENABLED=true;
+const FAST_MAX_HOURS=73,FAST_MAX_BYTES=256*1024*1024;
+const fastHours=new Map(),fastFailures=new Map(),fastBlocked=new Set();
+let fastWorker=null,fastBusy=null,fastSequence=0,fastTimer=null,fastContext='',fastBytes=0,fastDisabled=!FAST_PREFETCH_ENABLED,fastAnchor=null;
+let cityLandmarks=new Map(),cityLandmarkRevision=null,cityLandmarkBusy=false;
+const fastHour=s=>Math.floor(s/3600)*3600;
+const fastKey=()=>JSON.stringify([lastStatus?.catalog_generation]);
+const fastVersion=h=>lastStatus?.hour_versions?.[String(h)];
+function fastDrop(h){const old=fastHours.get(h);if(old){fastBytes-=old.bytes;fastHours.delete(h)}}
+function fastBounds(){if(windowEnd==null)return null;const start=fastHour(windowEnd-range*3600),end=fastHour(windowEnd);return [start,end];}
+function fastWanted(){const b=fastBounds();if(!b||selected==null||mode!=='history')return [];const h=fastHour(selected);return Object.keys(lastStatus?.hour_versions||{}).map(Number).filter(x=>x>=b[0]&&x<=b[1]).sort((a,b)=>Math.abs(a-h)-Math.abs(b-h)||b-a).slice(0,range<=72?range+1:25);}
+function fastBudget(){return range===72?FAST_MAX_BYTES:96*1024*1024;}
+function fastResetWindow(){clearTimeout(fastTimer);fastTimer=null;if(fastWorker)fastWorker.terminate();fastWorker=null;fastBusy=null;fastBlocked.clear();fastFailures.clear();fastAnchor=null;const b=fastBounds();for(const h of fastHours.keys())if(mode!=='history'||!b||h<b[0]||h>b[1])fastDrop(h);while(fastBytes>fastBudget()&&fastHours.size){const far=[...fastHours.keys()].sort((a,b)=>Math.abs(b-(selected??0))-Math.abs(a-(selected??0)))[0];fastDrop(far);}fastLabel();}
+function fastSync(){
+  const key=fastKey();if(key!==fastContext){fastContext=key;fastHours.clear();fastFailures.clear();fastBlocked.clear();fastBytes=0;}
+  const b=fastBounds();for(const [h,d] of fastHours){const v=fastVersion(h);if(!b||h<b[0]||h>b[1]||(v&&String(v)!==String(d.version))){fastDrop(h);fastBlocked.clear();}}
+}
+function fastLabel(){if(!$('fastCacheStatus'))return;let count=0;const start=windowEnd==null?0:windowEnd-range*3600;for(const d of fastHours.values())for(const s of Object.keys(d.frames))if(Number(s)>=start&&Number(s)<=windowEnd)count++;const text=fastDisabled?'歷史快取不可用，使用按需查詢':`本頁籤快取 ${count}/${range*12+1} 格 · ${(fastBytes/1048576).toFixed(1)} MiB（估算）${fastBusy?' · 載入中':''}`;$('fastCacheStatus').textContent=text;$('selectedTime').title=text;}
+function fastSchedule(delay=100){clearTimeout(fastTimer);fastTimer=null;if(pageSuspended||fastDisabled||mode!=='history')return;fastTimer=setTimeout(fastPump,delay)}
+function fastPump(){
+  fastTimer=null;if(pageSuspended||rangeChanging||fastDisabled||fastBusy||mode!=='history'||selected==null||!lastStatus?.hour_versions||!Number.isInteger(lastStatus.catalog_generation))return;
+  if(queryController||forecastBusy||forecastWarmBusy||btBusy){fastSchedule(250);return;}fastSync();const h=fastHour(selected);if(h!==fastAnchor){fastAnchor=h;fastBlocked.clear();}
+  const wanted=fastWanted(),wantedSet=new Set(wanted);for(const old of fastHours.keys())if(!wantedSet.has(old))fastDrop(old);for(const old of fastFailures.keys())if(!wantedSet.has(old))fastFailures.delete(old);for(const old of fastBlocked)if(!wantedSet.has(old))fastBlocked.delete(old);
+  const next=wanted.find(x=>!fastHours.has(x)&&!fastBlocked.has(x)&&(!fastFailures.has(x)||Date.now()-fastFailures.get(x)>30000));
+  if(next===undefined){fastLabel();return;}
+  try{if(!fastWorker){fastWorker=new Worker('/assets/history-cache-worker.js');fastWorker.onmessage=fastReceive;fastWorker.onerror=fastWorker.onmessageerror=()=>{if(fastWorker)fastWorker.terminate();fastWorker=null;fastBusy=null;fastDisabled=true;fastLabel()};}
+    const id=++fastSequence;fastBusy={id,hour:next,context:fastContext};fastWorker.postMessage({id,url:'/api/history/raw-cache-hour?hour='+next});fastLabel();
+  }catch(e){fastBusy=null;fastDisabled=true;fastLabel();}
+}
+function fastReceive({data:m}){
+  const job=fastBusy;if(!job||m.id!==job.id)return;fastBusy=null;fastSync();const d=m.data,h=job.hour;
+  if(job.context===fastContext&&fastWanted().includes(h)){
+    if(m.error)fastFailures.set(h,Date.now());
+    else if(d&&d.hour===h&&String(d.version)===String(fastVersion(h))&&d.catalog_generation===lastStatus.catalog_generation){
+      const anchor=fastHour(selected),distance=Math.abs(h-anchor),farther=[...fastHours.keys()].filter(x=>x!==h&&Math.abs(x-anchor)>distance).sort((a,b)=>Math.abs(b-anchor)-Math.abs(a-anchor));
+      let room=fastBudget()-fastBytes+(fastHours.get(h)?.bytes||0),evict=[];for(const far of farther){if(room>=d.bytes)break;room+=fastHours.get(far).bytes;evict.push(far);}
+      if(d.bytes<=room){for(const far of evict){fastDrop(far);fastBlocked.add(far);}fastDrop(h);fastHours.set(h,d);fastBytes+=d.bytes;}else fastBlocked.add(h);
+    }else if(d)fastFailures.set(h,Date.now());
+  }fastLabel();fastSchedule(50);
+}
+function fastDistance(a,b,c,d){const r=Math.PI/180,p=a*r,q=c*r,x=Math.sin((q-p)/2)**2+Math.cos(p)*Math.cos(q)*Math.sin((d-b)*r/2)**2;return 2*6371008.8*Math.asin(Math.sqrt(Math.min(1,Math.max(0,x))));}
+const fastCompare=(a,b)=>a<b?-1:a>b?1:0;
+function syncCityLandmarks(){if(cityLandmarkBusy||lastStatus?.city_revision===cityLandmarkRevision)return;cityLandmarkBusy=true;request('/api/history/city-landmarks').then(d=>{cityLandmarks=new Map(d.rows.map(r=>[r[0].trim().toLowerCase(),r]));cityLandmarkRevision=d.revision;if(seenCityMetadata===d.revision)seenCityMetadata=null;}).catch(()=>{}).finally(()=>cityLandmarkBusy=false);}
+function fastRawFrame(slot){
+  if(mode!=='history'||slot==null)return null;fastSync();const d=fastHours.get(fastHour(slot)),f=d?.frames[String(slot)];if(!f)return null;
+  const rows=new Array(f.ix.length),time=f.meta.loaded_at;
+  for(let i=0;i<rows.length;i++){const [id,lat,lon,desc,position_source,hardware_id,alias,eligible]=d.points[f.ix[i]];let landmark=desc;
+    if(!landmark&&eligible){const city=cityLandmarks.get(alias.trim().toLowerCase());if(city&&fastDistance(lat,lon,city[1],city[2])<=100)landmark=city[3];}
+    rows[i]={id,lat,lon,landmark,position_source,hardware_id,device:hardware_id,pm25:Number.isNaN(f.pm[i])?null:f.pm[i],flag:d.flags[f.flags[i]],time,bandId:CACHE_BAND_IDS[f.colors[i]]};}
+  return {...f.meta,raw_points:rows,default_anchor:d.default_anchor,default_ref:d.default_ref,cache_hit:true};
+}
+function fastFrame(slot){
+  const raw=fastRawFrame(slot);if(!raw)return null;const rows=raw.raw_points,radius=Number(activeRadius),value=activeCenter.normalize('NFKC').trim().toLowerCase();if(!Number.isFinite(radius)||radius<0||radius>100)return null;
+  let center=rows.find(r=>r.id.toLowerCase()===value)||rows.find(r=>r.device===value);let origin={mode:'device',input:activeCenter.trim(),lat:null,lon:null,distance_m:null};
+  const valid=r=>r.pm25!==null&&Number.isFinite(r.pm25)&&r.pm25>=0&&!r.flag;
+  if(value==='tc1033'&&!center&&raw.default_ref){const [id,lat,lon,desc,hardware_id]=raw.default_ref;let landmark=desc;const city=cityLandmarks.get(id.trim().toLowerCase());if(!landmark&&city&&fastDistance(lat,lon,city[1],city[2])<=100)landmark=city[3];center={id,lat,lon,landmark,hardware_id,device:hardware_id,pm25:null,flag:'此時點無觀測',time:raw.loaded_at,position_source:'裝置清單座標',bandId:'missing'};rows.push(center);}
+  if(value==='tc1033'&&(!center||!valid(center))){const a=center?[center.lat,center.lon]:raw.default_anchor;origin={mode:'fallback',input:'TC1033',lat:a[0],lon:a[1],reason:'TC1033 此時間點缺少有效觀測或已不在清單中'};center=null;}
+  else if(!center){const coord=activeCenter.normalize('NFKC').replace(/−/g,'-').trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:,\s*|\s+)([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/);const prior=current?.origin;if(!coord&&!(prior?.mode==='coordinates'&&prior.input===activeCenter.trim()))return null;const lat=coord?Number(coord[1]):prior.lat,lon=coord?Number(coord[2]):prior.lon;if(Math.abs(lat)>90||Math.abs(lon)>180)return null;origin={mode:'coordinates',input:activeCenter.trim(),lat,lon};}
+  if(!center){let best=Infinity;for(const r of rows){if(!valid(r))continue;const dist=fastDistance(origin.lat,origin.lon,r.lat,r.lon);if(dist<best||(dist===best&&center&&(fastCompare(r.id,center.id)||fastCompare(r.hardware_id,center.hardware_id))<0)){center=r;best=dist;}}if(!center)return null;origin.distance_m=best;}
+  const matches=[];let n=0,sum=0,min=null,max=null;for(const r of rows){const d=fastDistance(center.lat,center.lon,r.lat,r.lon);if(d<=radius*1000){matches.push({...r,distance_m:d});if(r.pm25!==null){n++;sum+=r.pm25;min=min===null?r.pm25:Math.min(min,r.pm25);max=max===null?r.pm25:Math.max(max,r.pm25);}}}
+  matches.sort((a,b)=>a.distance_m-b.distance_m||Number(a.id!==center.id)-Number(b.id!==center.id)||fastCompare(a.id,b.id));
+  return {...raw,center,origin,radius,rows:matches,count:matches.length,total:rows.length,valid_pm_count:n,mean:n?sum/n:null,min,max};
+}
+// Page lifecycle is handled below, after all layer/controller bindings exist.
+
+async function query(){clearTimeout(sliderTimer);if(pageSuspended||(mode==='history'&&selected==null))return;if(queryController)queryController.abort();const token=++queryVersion;const ctrl=new AbortController();queryController=ctrl;const m=mode;const slot=selected;queryFailed=false;const cached=fastFrame(slot),target=slot+Number($('forecastMinutes')?.value)*60;const keep=!!(cached&&forecastEnabled()&&target<=(lastStatus?.latest??-Infinity)&&fastHours.get(fastHour(target))?.frames[String(target)]);clearForecast(undefined,keep);if(cached){queryController=null;try{render(cached);seenSlot=slot;seenFetch=fastVersion(fastHour(slot))?.[0]??seenFetch;status('歷史記憶體快取｜'+localTime(slot));queueForecast();}finally{if(keep&&!forecastResult&&forecastLayer&&sensorMap&&sensorMap.hasLayer(forecastLayer))sensorMap.removeLayer(forecastLayer);fastSchedule();}return;}if(m==='history')showPendingMap();const params=new URLSearchParams({center:activeCenter.trim(),radius:activeRadius});if(m==='history')params.set('slot',String(slot));if($('mapScope').value==='all')params.set('map_all','1');try{const d=await request((m==='history'?'/api/history/search?':'/api/search?')+params,{signal:ctrl.signal});if(token!==queryVersion)return;if(m==='history'&&!d.available){clearResult(d.message);status(`${localTime(slot)}｜${d.message}`,true);return}render(d);status(m==='history'?`環境部 WoT 本機資料｜${localTime(slot)}｜有座標 ${d.total.toLocaleString()} 台｜全臺有效候選 ${d.source_valid.toLocaleString()} 筆`:`臺中市即時快照｜${d.loaded_at}｜${d.total.toLocaleString()} 台`);if(m==='city')seenCity=d.revision;else{seenSlot=slot;seenFetch=fastVersion(fastHour(slot))?.[0]??seenFetch;}}catch(e){if(e.name==='AbortError'||token!==queryVersion)return;queryFailed=true;if(m==='history'&&current){showPendingMap();$('mapDataNotice').textContent+=' 查詢失敗：'+e.message;}else clearResult(e.message);status(e.message,true)}finally{if(token===queryVersion){queryController=null;queueForecast();fastSchedule()}}}
+function showPendingMap(){const notice=$('mapDataNotice');notice.textContent=`正在讀取 ${observationTime(selected*1000)}；${current&&current.slot!=null?'地圖暫顯 '+observationTime(current.slot*1000)+' 的上一筆實測。':'等待本機資料。'}`;notice.hidden=false;}
+function choose(slot,keepFollow=false){if(windowEnd==null)return;if(queryController)queryController.abort();queryController=null;queryVersion++;selected=Math.max(windowEnd-range*3600,Math.min(windowEnd,Math.floor(slot/300)*300));follow=keepFollow;page=1;showTimeline();clearTimeout(sliderTimer);fastSync();if(mode==='history'&&fastHours.get(fastHour(selected))?.frames[String(selected)]){query();return;}clearForecast();showPendingMap();status('讀取 '+localTime(selected)+' 的本機資料…');sliderTimer=setTimeout(query,35);fastSchedule();}
+function move(steps){if(selected!=null){choose(selected+steps*300);}}
+function stopPlay(){clearInterval(playTimer);playTimer=null;$('play').textContent='播放'}
+$('timeline').oninput=()=>{stopPlay();choose(windowEnd-range*3600+Number($('timeline').value)*300)};
+$('backHour').onclick=()=>{stopPlay();move(-12)};$('backStep').onclick=()=>{stopPlay();move(-1)};$('nextStep').onclick=()=>{stopPlay();move(1)};$('nextHour').onclick=()=>{stopPlay();move(12)};
+$('play').onclick=()=>{if(playTimer){stopPlay();return}if(selected==null)return;follow=false;$('play').textContent='暫停';playTimer=setInterval(()=>{if(selected>=windowEnd){stopPlay();return}move(1)},500)};
+$('follow').onclick=()=>{stopPlay();follow=true;poll(true)};
+$('dateJump').onchange=()=>{const d=Date.parse($('dateJump').value+'+08:00')/1000;if(!Number.isFinite(d)||d>lastStatus?.end||d<lastStatus?.archive_floor){status('請選擇本機封存範圍內、非未來的日期。',true);showTimeline();return}stopPlay();if(d<windowEnd-range*3600||d>windowEnd)windowEnd=Math.min(lastStatus.end,Math.floor(d/300)*300+range*1800);choose(d)};
+let lastStatus=null,seenFetch=null,seenCatalog=null,seenCityMetadata=null,seenCatalogFetched=null,seenCatalogGeneration=null,queryFailed=false;
+let rangeChangeGeneration=0,rangeChanging=false;
+async function changeRange(h){
+  stopPlay();clearForecast();const generation=++rangeChangeGeneration;rangeChanging=true;
+  clearTimeout(sliderTimer);if(queryController)queryController.abort();queryController=null;queryVersion++;
+  range=h;follow=true;
+  if(windowEnd!=null&&selected!=null){selected=Math.max(windowEnd-range*3600,Math.min(windowEnd,selected));showTimeline();}
+  fastResetWindow();trimWindFrames();
+  try{
+    const r=await request('/api/history/range',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hours:h})});
+    if(generation!==rangeChangeGeneration||mode!=='history'||pageSuspended)return;
+    if(follow){windowEnd=r.end;selected=lastStatus?.latest==null?r.end:Math.max(r.start,Math.min(r.end,lastStatus.latest));showTimeline();}
+    fastResetWindow();
+  }catch(e){if(generation===rangeChangeGeneration)status(e.message,true);}
+  finally{if(generation===rangeChangeGeneration){rangeChanging=false;if(!pageSuspended)poll(true);}}
+}
+for(const b of document.querySelectorAll('[data-range]'))b.onclick=()=>changeRange(Number(b.dataset.range));
+function setSourceMode(value){stopPlay();rangeChangeGeneration++;rangeChanging=false;clearTimeout(sliderTimer);if(queryController)queryController.abort();queryController=null;queryVersion++;mode=value;fastResetWindow();if($('sourceMode'))$('sourceMode').value=mode;resetTrend('切換資料來源。');if(mode!=='history')$('trendPanel').open=false;$('trendPanel').hidden=mode!=='history';page=1;$('historyPanel').hidden=mode!=='history';updateTimelineClearance();clearResult('讀取選定來源…');if(mode==='city'){clearWind('舊版即時資料沒有共同歷史時間，風標暫停顯示。');query()}else{poll(true);queueWind()}}
+function bindSpatial(){
+  $('sourceMode').value=mode;$('center').value=activeCenter;$('radius').value=activeRadius;
+  $('sourceMode').onchange=()=>setSourceMode($('sourceMode').value);
+  $('query').onsubmit=e=>{e.preventDefault();selectCenter($('center').value,'已選擇手動查詢中心。')};
+  $('center').addEventListener('input',()=>{locationGeneration++;setLocationStatus('手動輸入中心；送出後套用。')});
+  renderSpatial();
+}
+function bindBackup(){$('load').onclick=async()=>{try{await request('/api/load',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});setSourceMode('city')}catch(e){status(e.message,true)}};
+$('file').onchange=async()=>{const input=$('file'),f=input.files[0];if(!f)return;try{if(f.size>10485760)throw Error('檔案超過 10 MB');await request('/api/import',{method:'POST',headers:{'Content-Type':'application/json'},body:await f.text()});setSourceMode('city')}catch(e){status(e.message,true)}finally{if($('file')===input)input.value=''}};
+}
+function renderCapture(){if(!$('capturePanel').open||!$('autoStatus'))return;const d=lastStatus;if(pollError){$('autoStatus').textContent=pollError;$('autoStatus').classList.add('error');return}if(!d)return;const labels={starting:'準備擷取',fetching:'背景補抓中',idle:'已完成目前可取得的區塊／等待重試或新資料',retry:'擷取失敗，稍後重試'};$('autoStatus').textContent=`${labels[d.phase]||d.phase}｜本機已存 ${d.stored_hours.toLocaleString()} / ${d.archive_hours.toLocaleString()} 小時區塊（完整刻度 ${d.sealed_hours.toLocaleString()}）｜待重試 ${d.retry_hours.toLocaleString()} 小時\n最新本機有效時點：${localTime(d.latest)}｜預期最新：${localTime(d.end)}｜最早已存：${localTime(d.earliest)}\n裝置清單：${d.catalog_count.toLocaleString()} 台｜資料庫 ${(d.db_bytes/1048576).toFixed(1)} MiB`+(d.working_hour!=null?'｜正在下載 '+localTime(d.working_hour):'')+(d.error?'\n擷取錯誤：'+d.error:'')+(d.catalog_error?'\n裝置清單錯誤：'+d.catalog_error:'');$('autoStatus').style.whiteSpace='pre-wrap';$('autoStatus').classList.toggle('error',Boolean(d.phase==='retry'||d.catalog_error));}
+let pollAgain=false;
+async function poll(force=false){if(pageSuspended||rangeChanging)return;if(pollRunning){if(force)pollAgain=true;return}pollRunning=true;const askedRange=range,askedMode=mode,askedGeneration=rangeChangeGeneration,askedQuery=queryVersion,askedSlot=selected;try{const d=await request('/api/history/status?'+new URLSearchParams({hours:String(askedRange),...(selected==null?{}:{selected:String(selected)}),...(windowEnd==null?{}:{cache_end:String(windowEnd)})}));if(pageSuspended)return;if(askedRange!==range||askedMode!==mode||askedGeneration!==rangeChangeGeneration){if(!rangeChanging)pollAgain=true;return}lastStatus=d;fastSync();syncCityLandmarks();pollError='';renderCapture();$('coverage').textContent=`最近 ${askedRange} 小時：${d.available_slots.toLocaleString()} / ${d.range_slots.toLocaleString()} 個時點至少有一筆有效候選值（不代表每台裝置完整）。`;$('dateJump').min=dateInput(d.archive_floor);$('dateJump').max=dateInput(d.end);
+if(mode==='history'&&askedQuery===queryVersion&&!rangeChanging){if(follow||windowEnd==null){windowEnd=d.end;selected=d.latest==null?d.end:Math.max(d.start,Math.min(d.end,d.latest));showTimeline()}const f=follow?d.latest_fetched:(selected===askedSlot?d.selected_fetched:fastVersion(fastHour(selected))?.[0]??seenFetch);if(force||(!queryController&&(queryFailed||selected!==seenSlot||f!==seenFetch||d.catalog_count!==seenCatalog||d.city_revision!==seenCityMetadata||d.catalog_generation!==seenCatalogGeneration||(!current&&d.revision!==seenRevision)))){seenSlot=selected;seenFetch=f;seenCatalog=d.catalog_count;seenCityMetadata=d.city_revision;seenCatalogFetched=d.catalog_fetched;seenCatalogGeneration=d.catalog_generation;seenRevision=d.revision;await query()}}
+else if(mode==='city'){const city=await request('/api/status');if(!pageSuspended&&mode==='city'&&askedGeneration===rangeChangeGeneration&&askedQuery===queryVersion&&(force||city.revision!==seenCity))await query()}
+if(!pageSuspended&&mode==='history'&&!rangeChanging){syncTrend();fastSchedule();refreshHistoricalVersion();refreshForecastWindVersion();if(windEnabled())queueWind();}
+}catch(e){pollError='本機服務連線失敗：'+e.message+'；將自動重試。';renderCapture()}finally{pollRunning=false;if(pollAgain){pollAgain=false;if(!pageSuspended&&!rangeChanging)setTimeout(()=>poll(true),0)}}}
+
+// V1.5.0: all graphics derive from the current local query result.
+const MAP_COLORS={good:'#18a874',moderate:'#f5d442',orange:'#f69a3b',red:'#ef4350',purple:'#b66be3',maroon:'#bb396c',deep:'#8e2644',missing:'#8594a6'};
+let sensorMap=null,mapTiles=null,mapRenderer=null,mapLayer=null,mapOutline=null,mapPopup=null,mapViewKey=null,mapPayload=null,mapRadiusCircle=null;
+const sensorMarkers=new Map();
+const CACHE_BAND_IDS=['good','moderate','orange','red','purple','maroon','deep','missing'];
+const mapValidPosition=r=>Number.isFinite(r.lat)&&Number.isFinite(r.lon)&&Math.abs(r.lat)<=85.051129&&Math.abs(r.lon)<=180;
+function mapPointRows(data){
+  if($('mapScope').value==='all'&&data.raw_points)return data.raw_points;
+  if($('mapScope').value==='all'&&data.fast_points){const {dict,flags,frame:f}=data.fast_points;const rows=new Array(f.ix.length);for(let i=0;i<rows.length;i++){const [id,lat,lon,landmark,position_source,hardware_id]=dict[f.ix[i]];rows[i]={id,lat,lon,landmark,position_source,hardware_id,pm25:Number.isNaN(f.pm[i])?null:f.pm[i],flag:flags[f.flags[i]],time:data.loaded_at,bandId:CACHE_BAND_IDS[f.colors[i]]};}return rows;}
+  if($('mapScope').value==='all'&&Array.isArray(data.map_points))return data.map_points.map(([id,lat,lon,pm25,flag,landmark,time,position_source,hardware_id])=>({id,lat,lon,pm25,flag,landmark,time,position_source,hardware_id}));
+  return data.rows;
+}
+function timelineClearance(){
+  const panel=$('historyPanel'),stage=$('mapStage');
+  if(panel.hidden||!panel.getClientRects().length)return 0;
+  return Math.ceil(stage.getBoundingClientRect().bottom-panel.getBoundingClientRect().top+8);
+}
+function topClearance(){const overlay=$('mapTopOverlay'),stage=$('mapStage');return Math.ceil(overlay.getBoundingClientRect().bottom-stage.getBoundingClientRect().top+8)}
+function updateTimelineClearance(){
+  const stage=$('mapStage');const bottom=timelineClearance(),top=topClearance();
+  stage.style.setProperty('--timeline-clearance',bottom+'px');stage.style.setProperty('--top-clearance',top+'px');
+  if(mapPopup){mapPopup.options.autoPanPaddingTopLeft=[16,Math.max(16,top+8)];mapPopup.options.autoPanPaddingBottomRight=[16,Math.max(16,bottom+8)];}
+}
+function updateHistoryCompact(){const panel=$('historyPanel'),body=$('historyBody');if(!panel||!body)return;const compact=panel.dataset.collapsed!=='true'&&(panel.clientWidth<620||body.clientHeight<128);panel.classList.toggle('compact-ui',compact);}
+if(window.ResizeObserver){const overlayObserver=new ResizeObserver(()=>{updateTimelineClearance();updateHistoryCompact()});for(const id of ['historyPanel','mapStage','mapTopOverlay'])overlayObserver.observe($(id));}window.addEventListener('resize',()=>{updateTimelineClearance();updateHistoryCompact()});updateTimelineClearance();updateHistoryCompact();
+// Map controls remain mounted: folding is presentation-only, so auto forecast and playback continue.
+function bindMapOverlay(panelId,bodyId,toggleId,handleId,title,bottomAnchored){
+  const panel=$(panelId),body=$(bodyId),toggle=$(toggleId),handle=$(handleId),stage=$('mapStage');
+  function fold(collapsed){
+    panel.dataset.collapsed=String(collapsed);body.hidden=collapsed;handle.hidden=collapsed;
+    toggle.setAttribute('aria-expanded',String(!collapsed));toggle.textContent=(collapsed?'▸ ':'▾ ')+title;
+    updateTimelineClearance();updateHistoryCompact();
+  }
+  toggle.onclick=()=>fold(panel.dataset.collapsed!=='true');
+  function resize(width,height){
+    const bounds=stage.getBoundingClientRect(),r=panel.getBoundingClientRect();
+    const maxW=Math.max(1,bounds.right-r.left-8),maxH=Math.max(1,bounds.height*.44);
+    panel.style.width=Math.min(maxW,Math.max(Math.min(250,maxW),width))+'px';
+    panel.style.height=Math.min(maxH,Math.max(Math.min(90,maxH),height))+'px';
+    updateTimelineClearance();updateHistoryCompact();
+  }
+  let drag=null;
+  handle.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;e.preventDefault();const r=panel.getBoundingClientRect();
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,w:r.width,h:r.height};handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove',e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    resize(drag.w+e.clientX-drag.x,drag.h+(bottomAnchored?-1:1)*(e.clientY-drag.y));
+  });
+  function stop(e){if(drag&&drag.id===e.pointerId)drag=null;}
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(event,stop);
+  handle.addEventListener('keydown',e=>{
+    const d={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,bottomAnchored?20:-20],ArrowDown:[0,bottomAnchored?-20:20]}[e.key];
+    if(!d)return;e.preventDefault();const r=panel.getBoundingClientRect();resize(r.width+d[0],r.height+d[1]);
+  });
+  fold(panel.dataset.collapsed==='true');
+}
+bindMapOverlay('mapTopOverlay','mapTopBody','mapTopToggle','mapTopResize','地圖工具與預測',false);
+bindMapOverlay('historyPanel','historyBody','historyToggle','historyResize','歷史時間軸',true);
+function mapFitOptions(maxZoom){
+  const size=sensorMap.getSize();let top=topClearance()+16,bottom=timelineClearance()+16;
+  const limit=Math.max(0,size.y-80);if(top+bottom>limit){const ratio=limit/Math.max(1,top+bottom);top*=ratio;bottom*=ratio;}
+  const side=Math.min(24,Math.max(0,(size.x-80)/2));
+  return {paddingTopLeft:[side,top],paddingBottomRight:[side,bottom],maxZoom,animate:false};
+}
+// Startup view is independent of the analysis radius and loaded points.
+const STARTUP_MAP_ZOOM=14;
+function focusStartupMap(center){
+  if(sensorMap&&mapValidPosition(center))sensorMap.setView([center.lat,center.lon],STARTUP_MAP_ZOOM,{animate:false});
+}
+function initSensorMap(){
+  if(sensorMap)return true;
+  if(!window.L){
+    $('mapStatus').textContent=document.readyState==='complete'?'無法載入 Leaflet 地圖元件；請檢查網路後重新整理。其他功能不受影響。':'地圖元件載入中，其他功能不受影響。';
+    return false;
+  }
+  sensorMap=L.map('sensorMap',{preferCanvas:true,maxZoom:19,minZoom:3,worldCopyJump:false,doubleClickZoom:false}).setView([24.178,120.665],STARTUP_MAP_ZOOM);
+  sensorMap.on('dblclick',e=>{if(!e.latlng)return;sensorMap.closePopup();selectCenter(e.latlng.lat.toFixed(7)+', '+e.latlng.lng.toFixed(7),'地圖雙擊定位：搜尋最接近點位的有效裝置。')});
+  mapRenderer=L.canvas({padding:0.15,tolerance:2}).addTo(sensorMap);
+  sensorMap.on('moveend zoomend resize',queueViewportRender);
+  mapLayer=L.layerGroup().addTo(sensorMap);mapOutline=L.layerGroup().addTo(sensorMap);
+  mapPopup=L.popup({maxWidth:340,autoPan:true,autoPanPaddingTopLeft:[16,16]});updateTimelineClearance();
+  L.control.scale({imperial:false}).addTo(sensorMap);
+  mapTiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',updateWhenIdle:true,keepBuffer:1});
+  mapTiles.on('tileerror',()=>{$('tileStatus').textContent='部分底圖無法載入；感測器位置與數值仍可顯示。'});
+  mapTiles.on('loading',()=>{$('tileStatus').textContent=''});
+  if($('mapTiles').checked)mapTiles.addTo(sensorMap);
+  return true;
+}
+function clearSensorMap(message){
+  mapPayload=null;mapRadiusCircle=null;if(sensorMap){sensorMap.closePopup();if(mapPopup)mapPopup.setContent('');if(mapLayer)mapLayer.clearLayers();sensorMarkers.clear();if(mapOutline)mapOutline.clearLayers()}
+  $('mapStatus').textContent=message;
+}
+function mapPopupContent(r,data){
+  const root=document.createElement('div');root.className='map-popup';
+  const title=document.createElement('strong');title.textContent=r.id+(r.id===data.center.id?'（中心）':'');root.append(title);
+  const band=pmBand(r.pm25,r.flag);
+  const fields=[['地點',r.landmark||'未提供地點'],['PM2.5',band.id==='missing'?'無有效值':fmt(r.pm25)+' μg/m³（'+band.label+'）'],['觀測時間',observationTime(r.time)],['座標',r.lat+', '+r.lon],['座標來源',r.position_source||'公開座標']];
+  if(Number.isFinite(r.distance_m))fields.push(['距離',fmt(r.distance_m,0)+' m']);
+  if(r.flag)fields.push(['原始狀態',r.flag]);
+  for(const [label,value] of fields){const p=document.createElement('p');p.textContent=label+'：'+value;root.append(p)}
+  const a=document.createElement('a');a.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.lat+','+r.lon);a.target='_blank';a.rel='noopener noreferrer';a.textContent='在 Google Maps 查看';root.append(a);
+  const b=document.createElement('button');b.type='button';b.textContent='設為搜尋中心';b.onclick=()=>{if(mapPayload!==data)return;selectCenter(r.id,'已手動指定地圖裝置為中心。')};root.append(b);
+  return root;
+}
+function openSensorPopup(r,data){if(!sensorMap||mapPayload!==data)return;mapPopup.setLatLng([r.lat,r.lon]).setContent(mapPopupContent(r,data)).openOn(sensorMap)}
+function fitSensorMap(centerOnly=false){
+  if(!sensorMap||!mapPayload)return;const data=mapPayload,c=data.center;if(!mapValidPosition(c))return;
+  if(centerOnly||$('mapScope').value==='radius'){if(mapRadiusCircle){sensorMap.fitBounds(mapRadiusCircle.getBounds(),mapFitOptions(16))}else sensorMap.fitBounds(L.latLngBounds([[c.lat,c.lon],[c.lat,c.lon]]),mapFitOptions(16));return}
+  const rows=mapPointRows(data).filter(mapValidPosition);if(rows.length)sensorMap.fitBounds(L.latLngBounds(rows.map(r=>[r.lat,r.lon])),mapFitOptions(13));
+}
+function focusMapRow(r){if(!mapValidPosition(r)||!mapPayload||!initSensorMap())return;const data=mapPayload;$('mapPanel').scrollIntoView({behavior:'smooth',block:'start'});sensorMap.setView([r.lat,r.lon],Math.max(sensorMap.getZoom(),15),{animate:false});openSensorPopup(r,data)}
+// Only mount markers near the visible viewport. The raw frame and all-region statistics stay intact.
+function viewportContains(bounds,r){
+  if(!bounds||!mapValidPosition(r)||r.lat<bounds.getSouth()||r.lat>bounds.getNorth())return false;
+  const w=bounds.getWest(),e=bounds.getEast();return e-w>=360||Math.ceil((w-r.lon)/360)<=Math.floor((e-r.lon)/360);
+}
+function drawVisibleSensors(data){
+  if(!sensorMap||mapPayload!==data)return;
+  const c=data.center,all=$('mapScope').value==='all'&&(Array.isArray(data.map_points)||!!data.fast_points||!!data.raw_points);
+  const rows=mapPointRows(data),bounds=sensorMap.getBounds().pad(.15);let shown=0,missing=0,total=0;const used=new Set(),size=all?3.5:5;
+  for(const r of rows){if(!mapValidPosition(r))continue;const band=r.bandId||pmBand(r.pm25,r.flag).id;if(band==='missing'){missing++;if(!$('mapMissing').checked&&r.id!==c.id)continue}total++;
+    if(!viewportContains(bounds,r))continue;
+    const key=mode+'|'+(mode==='history'?(r.hardware_id||r.device||r.id):r.id);let entry=sensorMarkers.get(key);used.add(key);
+    if(!entry){const marker=L.circleMarker([r.lat,r.lon],{renderer:mapRenderer,radius:size,weight:0.7,color:'#26323d',fillColor:MAP_COLORS[band],fillOpacity:.90});entry={marker,row:r,band,size,mounted:false};marker.on('click',()=>{if(mapPayload&&entry.mounted)openSensorPopup(entry.row,mapPayload)});sensorMarkers.set(key,entry);}
+    else{if(entry.row.lat!==r.lat||entry.row.lon!==r.lon)entry.marker.setLatLng([r.lat,r.lon]);if(entry.band!==band)entry.marker.setStyle({fillColor:MAP_COLORS[band]});if(entry.size!==size)entry.marker.setRadius(size);entry.row=r;entry.band=band;entry.size=size;}
+    if(!entry.mounted){mapLayer.addLayer(entry.marker);entry.mounted=true;}shown++;
+  }
+  for(const [key,entry] of sensorMarkers){if(!used.has(key)){if(entry.mounted)mapLayer.removeLayer(entry.marker);sensorMarkers.delete(key);}}
+  $('mapStatus').textContent=`${mode==='history'?observationTime(data.loaded_at):'即時快照（各裝置時間可能不同）'}｜${all?'全部裝置':'搜尋半徑內'} ${total.toLocaleString()} 台｜視野附近繪製 ${shown.toLocaleString()} 個點位${data.cache_hit?'（記憶體快取）':''}｜缺漏／異常 ${missing.toLocaleString()} 台。`;
+}
+let viewportFrame=0;
+function queueViewportRender(){if(pageSuspended||viewportFrame)return;viewportFrame=requestAnimationFrame(()=>{viewportFrame=0;if(mapPayload)drawVisibleSensors(mapPayload);if(forecastResult)renderForecast(forecastResult);if(windData)renderWind(windData);});}
+function updateSensorMap(data){
+  mapPayload=data;if(!initSensorMap())return;
+  sensorMap.closePopup();mapPopup.setContent('');mapOutline.clearLayers();
+  const c=data.center;if(!mapValidPosition(c)){$('mapStatus').textContent='中心裝置座標無法用於地圖。';return}
+  const centerPosition=[c.lat,c.lon];
+  mapRadiusCircle=data.radius>0?L.circle(centerPosition,{renderer:mapRenderer,radius:data.radius*1000,color:'#369eff',weight:2,fillOpacity:.04,interactive:false}).addTo(mapOutline):null;
+  const centerMarker=L.circleMarker(centerPosition,{renderer:mapRenderer,radius:9,color:'#369eff',weight:3,fillColor:MAP_COLORS[pmBand(c.pm25,c.flag).id],fillOpacity:1});centerMarker.on('click',()=>openSensorPopup({...c,distance_m:0},data));mapOutline.addLayer(centerMarker);
+  const o=data.origin;if((o.mode==='coordinates'||o.mode==='fallback')&&mapValidPosition(o)){
+    const input=[o.lat,o.lon];L.polyline([input,centerPosition],{renderer:mapRenderer,color:'#369eff',weight:2,dashArray:'4 5',interactive:false}).addTo(mapOutline);
+    const icon=L.divIcon({className:'map-input-cross',html:'<span style="font:bold 25px/24px sans-serif;color:#369eff;text-shadow:0 0 3px white">+</span>',iconSize:[24,24],iconAnchor:[12,12]});L.marker(input,{icon,interactive:false,keyboard:false}).addTo(mapOutline);
+  }
+  const scope=$('mapScope').value;
+  const key=scope==='all'?'all|'+mode:[c.id,c.lat,c.lon,data.radius,scope,mode].join('|');
+  const firstView=mapViewKey===null;
+  if(pendingCenterFocus||pendingCenterRadiusFit){
+    const startupFit=firstView||pendingCenterRadiusFit;
+    pendingCenterFocus=false;pendingCenterRadiusFit=false;mapScopeFitPending=false;mapViewKey=key;
+    if(startupFit)focusStartupMap(c);
+    else if(scope==='radius')fitSensorMap(true);
+    else sensorMap.panTo(centerPosition,{animate:false});
+  }else if(key!==mapViewKey){const explicitScope=mapScopeFitPending;mapScopeFitPending=false;mapViewKey=key;if(firstView&&!explicitScope)focusStartupMap(c);else fitSensorMap()}
+  drawVisibleSensors(data);
+}
+function safeMapUpdate(data){try{updateSensorMap(data)}catch(e){console.error('Map rendering:',e);$('mapStatus').textContent='地圖顯示失敗：'+e.message+'；裝置清單與統計不受影響。'}}
+$('mapScope').onchange=()=>{mapScopeFitPending=true;mapViewKey=null;clearResult('切換地圖範圍，讀取本機資料…');query()};
+$('mapFit').onclick=()=>fitSensorMap();$('mapCenter').onclick=()=>fitSensorMap(true);
+$('mapMissing').onchange=()=>{if(mapPayload)safeMapUpdate(mapPayload)};
+$('mapTiles').onchange=()=>{if(!initSensorMap())return;if($('mapTiles').checked)mapTiles.addTo(sensorMap);else{sensorMap.removeLayer(mapTiles);$('tileStatus').textContent='底圖已關閉；僅顯示感測器與查詢範圍。'}};
+window.addEventListener('load',()=>{if(mapPayload)safeMapUpdate(mapPayload);else{try{initSensorMap()}catch(e){$('mapStatus').textContent='地圖初始化失敗：'+e.message+'；其他功能不受影響。'}}},{once:true});
+
+// V1.6.0: only aggregated series cross the browser boundary; chart shares the history window.
+let trendAnchor=null,trendKey='',trendRows=new Map(),trendController=null,trendGeneration=0,trendBusy=false,trendLastRevision=null,trendLastStart=0,trendBuckets=[],trendPlot=null,trendHover=-1;
+const trendMetricIds=['trendMean','trendMin','trendMax','trendCount','trendCoverage','trendHigh'];
+function resetTrend(message){
+  trendGeneration++;if(trendController)trendController.abort();trendController=null;trendBusy=false;trendKey='';trendRows.clear();trendBuckets=[];trendAnchor=null;trendHover=-1;
+  trendPlot=null;if(!$('trendCanvas')||!$('trendPanel').open)return;
+  for(const id of trendMetricIds)$(id).textContent='—';$('trendCoverageDetail').textContent='有有效值 / 應有時點';$('trendStatus').textContent=message;$('trendScope').textContent='等待全臺歷史空間查詢。';$('trendDetail').textContent='移動滑鼠查看數值；點擊有資料的時點可同步時間軸及地圖。';drawTrend();
+}
+function trendContext(){
+  if(mode!=='history'||!trendAnchor||windowEnd==null)return null;
+  const a=trendAnchor;return {start:windowEnd-range*3600,end:windowEnd,lat:a.lat,lon:a.lon,radius:a.radius,hardware:a.hardware};
+}
+function acceptTrendAnchor(data){
+  if(mode!=='history'){return}
+  const c=data.center;const hardware=String(c.hardware_id||c.device||'');if(!/^\d+$/.test(hardware))return;
+  trendAnchor={id:c.id,lat:c.lat,lon:c.lon,radius:data.radius,hardware};syncTrend();
+}
+function syncTrend(force=false){
+  if(pageSuspended)return;
+  if(!$('trendPanel').open||!$('trendCanvas'))return;
+  const a=trendContext();if(!a)return;
+  const key=JSON.stringify(a);const rev=lastStatus?.revision;
+  if(key!==trendKey){startTrend(a,key,false);return}
+  if(!trendBusy&&(force||(rev!==trendLastRevision&&Date.now()-trendLastStart>=60000)))startTrend(a,key,true);
+}
+async function startTrend(a,key,keep){
+  if(trendController)trendController.abort();const generation=++trendGeneration;const ctrl=new AbortController();trendController=ctrl;trendKey=key;trendBusy=true;trendLastStart=Date.now();trendLastRevision=lastStatus?.revision;
+  if(!keep){trendRows.clear();trendHover=-1;trendBuckets=[];}
+  $('trendScope').textContent=`${trendAnchor.id}｜固定中心 ${trendAnchor.lat}, ${trendAnchor.lon}｜半徑 ${a.radius} km｜${observationTime(a.start*1000)} – ${observationTime(a.end*1000)}`;
+  const total=(a.end-a.start)/300+1;let loaded=0;refreshTrendStats();
+  $('trendStatus').textContent='正在從本機資料庫分段計算…';
+  try{
+    // Newest first. Each request spans at most 12 whole hourly chunks.
+    for(let hi=a.end;hi>=a.start;){
+      const low=Math.max(a.start,Math.floor(hi/3600)*3600-11*3600);
+      const d=await request('/api/history/trend?'+new URLSearchParams({...a,start:String(low),end:String(hi)}),{signal:ctrl.signal});
+      if(generation!==trendGeneration||JSON.stringify(trendContext())!==key)return;
+      for(const s of d.slots)trendRows.set(s[0],s);
+      loaded+=d.slots.length;refreshTrendStats();$('trendStatus').textContent=`已分析 ${loaded.toLocaleString()} / ${total.toLocaleString()} 個時點（含缺漏），僅讀本機。`;
+      hi=low-300;
+    }
+    if(generation===trendGeneration)$('trendStatus').textContent=`本機分析完成｜${total.toLocaleString()} 個應有時點；未下載或無有效值的時點不補零。`;
+  }catch(e){if(e.name!=='AbortError'&&generation===trendGeneration)$('trendStatus').textContent='趨勢分析未完成：'+e.message+'；可重新計算。'}finally{if(generation===trendGeneration){trendBusy=false;trendController=null;}}
+}
+function refreshTrendStats(){
+  if(!$('trendPanel').open||!$('trendCanvas'))return;const a=trendContext();if(!a||JSON.stringify(a)!==trendKey)return;const total=(a.end-a.start)/300+1;
+  let n=0,sum=0,min=null,max=null,validSlots=0,high=0,stored=0;
+  for(const s of trendRows.values()){if(s[8])stored++;if(!s[1])continue;validSlots++;n+=s[1];sum+=s[2];min=min==null?s[3]:Math.min(min,s[3]);max=max==null?s[4]:Math.max(max,s[4]);high+=s[7];}
+  $('trendMean').textContent=n?fmt(sum/n):'—';$('trendMin').textContent=fmt(min);$('trendMax').textContent=fmt(max);$('trendCount').textContent=n.toLocaleString();$('trendCoverage').textContent=(100*validSlots/total).toFixed(1)+'%';$('trendCoverageDetail').textContent=`${validSlots.toLocaleString()} / ${total.toLocaleString()}｜已存區塊刻度 ${stored.toLocaleString()}`;$('trendHigh').textContent=n?(100*high/n).toFixed(1)+'%':'—';
+  buildTrendBuckets(a);drawTrend();
+}
+function buildTrendBuckets(a){
+  const step=$('trendResolution').value==='auto'?(range<=72?300:3600):Number($('trendResolution').value)*60;
+  const buckets=[];
+  for(let t=a.start;t<=a.end;){
+    const stop=Math.min(a.end,Math.floor(t/step)*step+step-300);let n=0,sum=0,min=null,max=null,cn=0,cs=0,valid=0,stored=0,first=null,reports=0;
+    for(let s=t;s<=stop;s+=300){const r=trendRows.get(s);if(!r)continue;if(r[8])stored++;reports+=r[6];if(r[1]){if(first==null)first=s;valid++;n+=r[1];sum+=r[2];min=min==null?r[3]:Math.min(min,r[3]);max=max==null?r[4]:Math.max(max,r[4]);}if(r[5]!=null){cn++;cs+=r[5];}}
+    buckets.push({t,stop,n,avg:n?sum/n:null,min,max,center:cn?cs/cn:null,valid,stored,reports,expected:(stop-t)/300+1,first});t=stop+300;
+  }
+  trendBuckets=buckets;
+}
+function drawTrend(){
+  const canvas=$('trendCanvas');if(!canvas||!$('trendPanel').open)return;const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);
+  const css=getComputedStyle(themeRoot),fg=css.getPropertyValue('--muted').trim()||'#94a3b8',grid=css.getPropertyValue('--border').trim()||'#55606e';const l=54,r=w-16,t=14,b=h-35;const a=trendContext();const buckets=a&&JSON.stringify(a)===trendKey?trendBuckets:[];trendPlot=null;
+  ctx.font='12px system-ui';ctx.fillStyle=fg;ctx.strokeStyle=grid;
+  if(!a||!buckets.length){ctx.fillText('尚無歷史趨勢資料',l,35);return}
+  const showRange=$('trendEnvelope').checked,showCenter=$('trendCenter').checked;
+  let ymax=0;for(const p of buckets){ymax=Math.max(ymax,(showRange?p.max:p.avg)||0,showCenter?(p.center||0):0)}const scale=Math.max(10,Math.ceil(ymax/10)*10);const span=Math.max(300,a.end-a.start);const x=v=>l+(v-a.start)/span*(r-l),y=v=>b-v/scale*(b-t);trendPlot={l,r,t,b,a,x};
+  for(let i=0;i<=4;i++){const val=scale*i/4,yy=y(val);ctx.strokeStyle=grid;ctx.beginPath();ctx.moveTo(l,yy);ctx.lineTo(r,yy);ctx.stroke();ctx.fillStyle=fg;ctx.textAlign='right';ctx.fillText(Number(val.toFixed(1)),l-7,yy+4)}
+  ctx.textAlign='left';ctx.fillText('μg/m³',5,11);
+  const ticks=Math.max(1,Math.min(5,Math.floor((r-l)/115)));for(let i=0;i<=ticks;i++){const q=a.start+span*i/ticks,xx=x(q);ctx.textAlign=i===0?'left':i===ticks?'right':'center';ctx.fillText(observationTime(q*1000).slice(5),xx,b+23)}
+  // Draw envelopes as vertical min/max ranges; no interpolation across missing buckets.
+  if(showRange){ctx.strokeStyle='rgba(135,152,170,.34)';ctx.lineWidth=Math.max(1,Math.min(5,(r-l)/buckets.length*.65));ctx.beginPath();for(const p of buckets){if(p.min==null)continue;const xx=x((p.t+p.stop)/2);ctx.moveTo(xx,y(p.min));ctx.lineTo(xx,y(p.max))}ctx.stroke();}
+  function line(field,color){ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=1.8;let prev=null;ctx.beginPath();for(const p of buckets){if(p[field]==null){prev=null;continue}const xx=x((p.t+p.stop)/2),yy=y(p[field]);if(prev===null)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);prev=p;}ctx.stroke();for(let i=0;i<buckets.length;i++){const p=buckets[i];if(p[field]==null)continue;if(buckets.length<=300||buckets[i-1]?.[field]==null&&buckets[i+1]?.[field]==null){ctx.beginPath();ctx.arc(x((p.t+p.stop)/2),y(p[field]),1.6,0,Math.PI*2);ctx.fill()}}}
+  line('avg','#369ef3');if(showCenter)line('center','#e6a23c');
+  if(selected!=null&&selected>=a.start&&selected<=a.end){ctx.strokeStyle=fg;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x(selected),t);ctx.lineTo(x(selected),b);ctx.stroke();ctx.setLineDash([])}
+  if(trendHover>=0&&trendHover<buckets.length){const p=buckets[trendHover];ctx.strokeStyle='#e6a23c';ctx.beginPath();ctx.moveTo(x((p.t+p.stop)/2),t);ctx.lineTo(x((p.t+p.stop)/2),b);ctx.stroke()}
+}
+function trendAt(event){if(!trendPlot||!trendBuckets.length)return -1;const {l,r,a}=trendPlot;const px=event.clientX-$('trendCanvas').getBoundingClientRect().left;const target=a.start+Math.max(0,Math.min(1,(px-l)/(r-l)))*(a.end-a.start);let low=0,high=trendBuckets.length-1;while(low<high){const mid=(low+high)>>1;if(target>trendBuckets[mid].stop+150)low=mid+1;else high=mid}return low;}
+let trendObserver=null,trendPrefs={resolution:'auto',envelope:true,center:true};
+function bindTrend(){
+  $('trendResolution').value=trendPrefs.resolution;$('trendEnvelope').checked=trendPrefs.envelope;$('trendCenter').checked=trendPrefs.center;
+$('trendCanvas').onmousemove=e=>{trendHover=trendAt(e);if(trendHover<0)return;const p=trendBuckets[trendHover];$('trendDetail').textContent=`${observationTime(p.t*1000)}${p.stop!==p.t?' – '+observationTime(p.stop*1000):''}｜區域平均 ${fmt(p.avg)}｜最低 ${fmt(p.min)}｜最高 ${fmt(p.max)}｜中心 ${fmt(p.center)} μg/m³｜有效觀測 ${p.n.toLocaleString()} 筆｜有效時點 ${p.valid}/${p.expected}`;drawTrend()};
+$('trendCanvas').onmouseleave=()=>{trendHover=-1;drawTrend()};
+$('trendCanvas').onclick=e=>{const i=trendAt(e);if(i<0)return;const p=trendBuckets[i];if(p.first!=null){stopPlay();choose(p.first)}};
+$('trendRefresh').onclick=()=>syncTrend(true);$('trendResolution').onchange=()=>refreshTrendStats();$('trendEnvelope').onchange=drawTrend;$('trendCenter').onchange=drawTrend;
+
+  if(window.ResizeObserver){trendObserver=new ResizeObserver(()=>drawTrend());trendObserver.observe($('trendCanvas'));}else window.addEventListener('resize',drawTrend);
+  syncTrend();requestAnimationFrame(drawTrend);
+}
+function releaseTrend(){
+  if($('trendCanvas'))trendPrefs={resolution:$('trendResolution').value,envelope:$('trendEnvelope').checked,center:$('trendCenter').checked};
+  if(trendObserver){trendObserver.disconnect();trendObserver=null;}else window.removeEventListener('resize',drawTrend);
+  trendGeneration++;if(trendController)trendController.abort();trendController=null;trendBusy=false;trendKey='';trendRows.clear();trendBuckets=[];trendPlot=null;trendHover=-1;
+}
+// Inert templates are cloned into live DOM only after an explicit expansion.
+function lazyPanel(name,onMount,onUnmount=()=>{}){
+  const panel=$(name+'Panel'),mount=$(name+'Mount'),template=$(name+'Template');
+  function update(){
+    if(panel.open){if(mount.hasChildNodes())return;mount.append(template.content.cloneNode(true));onMount();}
+    else if(mount.hasChildNodes()){onUnmount();mount.replaceChildren();}
+  }
+  panel.addEventListener('toggle',update);update();
+}
+lazyPanel('spatial',bindSpatial);
+lazyPanel('device',bindDevice);
+lazyPanel('trend',bindTrend,releaseTrend);
+lazyPanel('capture',()=>{renderCapture();status(lastMessage.message,lastMessage.error);lazyPanel('backup',bindBackup)});
+
+// V1.7: optional independent wind overlay. Only the selected 10-minute snapshot is fetched locally.
+let windLayer=null,windController=null,windGeneration=0,windTimer=null,windData=null,windKey='',windRequestSlot=null;
+const windFrames=new Map(),windMarkers=new Map();
+function windVersion(slot){const v=lastStatus?.wind_hour_versions?.[String(fastHour(slot))];return v?JSON.stringify([v,lastStatus.wind_catalog_version]):null;}
+function trimWindFrames(){const start=windowEnd==null?Infinity:windowEnd-range*3600;for(const [t] of windFrames)if(mode!=='history'||t<start-300||t>windowEnd)windFrames.delete(t);while(windFrames.size>433)windFrames.delete(windFrames.keys().next().value);}
+const windEnabled=()=> $('mapWind').checked&&mode==='history';
+function clearWind(message='風標圖層已關閉。'){
+  windGeneration++;clearTimeout(windTimer);if(windController)windController.abort();windController=null;windRequestSlot=null;windData=null;windKey='';
+  if(windLayer){windLayer.clearLayers();if(sensorMap)sensorMap.removeLayer(windLayer);windLayer=null;}windMarkers.clear();windFrames.clear();
+  $('windStatus').textContent=message;$('windStatus').hidden=!$('mapWind').checked;
+}
+function windPopup(p,d){
+  const root=document.createElement('div');root.className='map-popup';
+  const title=document.createElement('strong');title.textContent=p.name+' · 風標測站';root.append(title);
+  for(const value of ['風速：'+p.speed.toFixed(2)+'（來源值，暫按 m/s 解讀）',p.calm?'靜風':p.direction==null?'風向缺漏':'來向：'+p.direction+'°；箭頭指向下風','風標時間：'+observationTime(d.wind_slot*1000),'PM2.5 時間：'+observationTime(d.slot*1000),'位置來自目前測站清單，非歷史座標。']){const line=document.createElement('p');line.textContent=value;root.append(line)}
+  return root;
+}
+function renderWind(d){
+  if(!windEnabled()||d.slot!==selected||current?.slot!==selected||!initSensorMap()||windData!==d)return;
+  if(!windLayer)windLayer=L.layerGroup().addTo(sensorMap);
+  const bounds=sensorMap.getBounds().pad(.15),used=new Set();
+  for(const p of d.available?d.points:[]){
+    if(!viewportContains(bounds,p))continue;
+    const symbol=p.calm?'○':p.direction==null?'?':'↑',rotation=p.direction==null||p.calm?0:(p.direction+180)%360;
+    const label=p.speed.toFixed(1),style=[symbol,rotation,label].join('|'),key=String(p.id);used.add(key);
+    const makeIcon=()=>L.divIcon({className:'wind-point',html:`<span class="wind-arrow" style="transform:rotate(${rotation}deg)">${symbol}</span><span class="wind-speed">${label}</span>`,iconSize:[36,36],iconAnchor:[18,18]});
+    let entry=windMarkers.get(key);
+    if(!entry){const marker=L.marker([p.lat,p.lon],{icon:makeIcon(),keyboard:false,zIndexOffset:100});entry={marker,p,d,style};windMarkers.set(key,entry);marker.on('click',()=>{if(windData===entry.d&&windEnabled())mapPopup.setLatLng([entry.p.lat,entry.p.lon]).setContent(windPopup(entry.p,entry.d)).openOn(sensorMap)});windLayer.addLayer(marker);}
+    else{if(entry.p.lat!==p.lat||entry.p.lon!==p.lon)entry.marker.setLatLng([p.lat,p.lon]);if(entry.style!==style)entry.marker.setIcon(makeIcon());Object.assign(entry,{p,d,style});if(!windLayer.hasLayer(entry.marker))windLayer.addLayer(entry.marker);}
+  }
+  for(const [key,entry] of windMarkers)if(!used.has(key)){windLayer.removeLayer(entry.marker);windMarkers.delete(key);}
+  if(!sensorMap.hasLayer(windLayer))windLayer.addTo(sensorMap);
+}
+function describeWind(d,cached=false){
+    let nearest='';
+    if(d.available&&mapPayload?.center&&mapValidPosition(mapPayload.center)&&sensorMap){const c=mapPayload.center;let best=null,dist=Infinity;for(const p of d.points){const m=sensorMap.distance([c.lat,c.lon],[p.lat,p.lon]);if(m<dist){best=p;dist=m}}if(best)nearest=`｜最近風標 ${best.name}（${(dist/1000).toFixed(1)} km） ${best.speed.toFixed(1)}，${best.calm?'靜風':best.direction==null?'方向缺漏':best.direction+'° 來向'}`;}
+    $('windStatus').textContent=`風標 ${observationTime(d.wind_slot*1000)}｜${d.available?d.points.length+' 站':'此刻尚無可定位風標'}${d.offset_seconds?'｜較 PM2.5 早 5 分鐘':''}${nearest}｜箭頭暫按來向反轉，速度暫按 m/s｜本機 ${d.stored_hours} 小時（完整刻度 ${d.sealed_hours}），待重試 ${d.retry_hours}${d.missing_position?'｜缺座標 '+d.missing_position+' 站':''}${d.status.error?'｜'+d.status.error:''}${cached?'｜版本快取':''}`;
+}
+async function refreshWind(){
+  if(pageSuspended||!windEnabled()||selected==null||current?.slot!==selected)return;
+  const slot=selected;
+  if(windController&&windRequestSlot===slot)return;
+  if(windController)windController.abort();
+  const generation=++windGeneration,ctrl=new AbortController(),inputVersion=windVersion(slot);windController=ctrl;windRequestSlot=slot;
+  $('windStatus').hidden=false;
+  try{
+    const d=await request('/api/wind/snapshot?slot='+encodeURIComponent(slot),{signal:ctrl.signal});
+    if(generation===windGeneration&&slot===selected){const k=d.wind_slot;windFrames.delete(k);const v=lastStatus?.wind_hour_versions?.[String(fastHour(slot))];const version=v&&v[0]===d.fetched&&lastStatus.wind_catalog_version===d.catalog_fetched?windVersion(slot):null;windFrames.set(k,{data:d,at:Date.now(),version});trimWindFrames();}
+    if(generation!==windGeneration||!windEnabled()||slot!==selected)return;
+    if(inputVersion!==windVersion(slot)){windTimer=setTimeout(refreshWind,120);return;}
+    const key=[d.slot,d.fetched,d.catalog_count,d.catalog_fetched,d.available].join('|');
+    if(key!==windKey||!windLayer||!sensorMap?.hasLayer(windLayer)){const revised=windData?.slot===slot&&windKey!==key;windKey=key;windData=d;renderWind(d);if(revised&&forecastEnabled()&&selected+Number($('forecastMinutes')?.value)*60>(lastStatus?.latest??-Infinity)){clearForecast('風標資料更新，將自動重新試算…');queueForecast();}}
+    describeWind(d);
+  }catch(e){if(e.name!=='AbortError'&&generation===windGeneration){if(windLayer)windLayer.clearLayers();windKey='';windData=null;$('windStatus').textContent='風標讀取失敗：'+e.message;}}
+  finally{if(generation===windGeneration){windController=null;windRequestSlot=null;}}
+}
+function queueWind(){
+  if(pageSuspended)return;if(!windEnabled()){if(windLayer||windController||windData)clearWind(mode==='history'?'風標圖層已關閉。':'舊版即時資料沒有共同歷史時間，風標暫停顯示。');return;}
+  if(selected==null)return;trimWindFrames();clearTimeout(windTimer);
+  if(current?.slot!==selected){if(windController){windGeneration++;windController.abort();windController=null;windRequestSlot=null;}if(windLayer&&sensorMap?.hasLayer(windLayer))sensorMap.removeLayer(windLayer);windData=null;windKey='';$('windStatus').hidden=false;$('windStatus').textContent='等待同時點的 PM2.5 資料…';return;}
+  const slot=selected,k=Math.floor(slot/600)*600,w=windFrames.get(k),version=windVersion(slot);
+  if(w&&version&&w.version===version){
+    if(windController&&windRequestSlot!==slot){windGeneration++;windController.abort();windController=null;windRequestSlot=null;}
+    if(windData?.slot!==slot||windData.fetched!==w.data.fetched||windData.catalog_fetched!==w.data.catalog_fetched){const d={...w.data,slot,offset_seconds:slot-w.data.wind_slot};windData=d;windKey=[d.slot,d.fetched,d.catalog_count,d.catalog_fetched,d.available].join('|');renderWind(d);$('windStatus').hidden=false;describeWind(d,true);}
+    return;
+  }
+  if(windData?.slot!==slot||w&&version&&w.version!==version){if(windLayer&&sensorMap?.hasLayer(windLayer))sensorMap.removeLayer(windLayer);windData=null;windKey='';$('windStatus').hidden=false;$('windStatus').textContent='讀取選取時間的本機風標…';}
+  windTimer=setTimeout(refreshWind,120);
+}
+$('mapWind').onchange=()=>{if(!$('mapWind').checked)clearWind();else if(mode!=='history')clearWind('請切換至全臺 WoT 歷史來源。');else queueWind()};
+
+function rowIdentity(r){return String(r?.hardware_id||r?.device||r?.id||'')}
+function fastHistoricalTarget(slot,base){
+  fastSync();const block=fastHours.get(fastHour(slot)),f=block?.frames[String(slot)];if(!f)return null;
+  const wanted=new Set((base.rows||[]).map(rowIdentity)),rows=[];
+  for(let i=0;i<f.ix.length;i++){const p=block.points[f.ix[i]],hw=String(p[5]);if(!wanted.has(hw))continue;rows.push({hardware_id:hw,pm25:Number.isNaN(f.pm[i])?null:f.pm[i],flag:block.flags[f.flags[i]]});}
+  return {...f.meta,raw_points:rows};
+}
+async function snapshotAt(slot){const cached=fastHistoricalTarget(slot,current);if(cached)return cached;const params=new URLSearchParams({slot:String(slot),center:activeCenter.trim(),radius:activeRadius,map_all:'1'});return request('/api/history/search?'+params);}
+function historicalOutcome(base,target,minutes){
+  const targetRows=target.raw_points||(target.map_points||[]).map(([id,lat,lon,pm25,flag,landmark,time,position_source,hardware_id])=>({id,lat,lon,pm25,flag,hardware_id}));
+  const byId=new Map(targetRows.map(r=>[rowIdentity(r),r]));const points=[];
+  for(const origin of base.rows||[]){const key=rowIdentity(origin),r=byId.get(key);if(!key||!r||!mapValidPosition(origin)||pmBand(origin.pm25,origin.flag).id==='missing'||pmBand(r.pm25,r.flag).id==='missing')continue;
+    points.push({id:origin.id,hardware_id:key,lat:origin.lat,lon:origin.lon,pm25:r.pm25,observed:origin.pm25,actual:true});}
+  const center_prediction=points.find(p=>p.hardware_id===rowIdentity(base.center))||null;const n=points.length;
+  return {mode:'historical_actual',slot:base.slot,target_slot:target.slot,minutes,wind_slot:null,diffusivity:null,target_count:(base.rows||[]).length,predicted_count:n,paired_count:n,points,center_prediction,paired_observed_mean:n?points.reduce((s,p)=>s+p.observed,0)/n:null,paired_predicted_mean:n?points.reduce((s,p)=>s+p.pm25,0)/n:null,skipped:{history_missing:Math.max(0,(base.rows||[]).length-n)},experimental:false};}
+
+// V1.9.4: latest-only automatic forecast. Keep at most one HTTP forecast
+// in flight, because aborting a browser fetch does not cancel Python computation.
+let forecastLayer=null,forecastGeneration=0,forecastResult=null,forecastTimer=null,forecastBusy=false;
+const forecastMarkers=new Map();
+let forecastWarmTimer=null,forecastWarmBusy=false;const forecastWarmed=new Set();
+let forecastSettings={minutes:'30',diffusion:'50',assume:true,deployed:false};
+const forecastEnabled=()=> $('mapForecast').checked&&(!!$('forecastAssume')?.checked||(selected!=null&&lastStatus?.latest!=null&&selected+Number($('forecastMinutes')?.value)*60<=lastStatus.latest));
+const forecastReady=()=>!pageSuspended&&forecastEnabled()&&mode==='history'&&!!current&&selected!=null&&current.slot===selected&&!queryController;
+function forecastMessage(message){if($('forecastStatus'))$('forecastStatus').textContent=message;}
+function clearForecast(message='等待所選時間的資料，自動試算…',keepLayer=false){
+  forecastGeneration++;clearTimeout(forecastTimer);forecastTimer=null;
+  clearTimeout(forecastWarmTimer);forecastWarmTimer=null;
+  if(!keepLayer&&forecastLayer&&sensorMap&&sensorMap.hasLayer(forecastLayer))sensorMap.removeLayer(forecastLayer);
+  if(forecastResult&&sensorMap)sensorMap.closePopup();
+  forecastResult=null;forecastMessage(message);
+}
+function warmNeighborForecast(base,minutes){
+  clearTimeout(forecastWarmTimer);const generation=forecastGeneration;
+  forecastWarmTimer=setTimeout(()=>{
+    if($('forecastDeployed')?.checked||generation!==forecastGeneration||!forecastReady()||current!==base||forecastBusy||forecastWarmBusy||queryController||btBusy||fastBusy||!$('forecastAssume')?.checked)return;
+    const slot=base.slot-300,latest=lastStatus?.latest;
+    if(latest==null||slot<windowEnd-range*3600||slot+minutes*60<=latest||!fastHours.get(fastHour(slot))?.frames[String(slot)])return;
+    const p=new URLSearchParams({slot:String(slot),center:activeCenter.trim(),radius:activeRadius,minutes:String(minutes),diffusivity:$('forecastDiffusion').value,assumption:'from_mps'});
+    const key=JSON.stringify([p.toString(),fastVersion(fastHour(slot)),windVersion(slot),lastStatus?.catalog_generation,lastStatus?.city_revision]);if(forecastWarmed.has(key))return;
+    forecastWarmed.add(key);while(forecastWarmed.size>48)forecastWarmed.delete(forecastWarmed.values().next().value);
+    forecastWarmBusy=true;request('/api/forecast?'+p).catch(()=>forecastWarmed.delete(key)).finally(()=>forecastWarmBusy=false);
+  },2000);
+}
+function queueForecast(delay=120){
+  clearTimeout(forecastTimer);forecastTimer=null;
+  if(!$('mapForecast').checked)return;
+  if(!forecastEnabled()){forecastMessage('外圈已暫停：未採用暫定風場假設。');return;}
+  if(mode!=='history'){forecastMessage('舊版即時資料不支援共同歷史風場，外圈已暫停。');return;}
+  if(!forecastReady()){forecastMessage('等待所選時間的本機 PM2.5 資料；有資料後自動更新外圈。');return;}
+  const minutes=Number($('forecastMinutes').value),target=selected+minutes*60;
+  if(lastStatus?.latest!=null&&target<=lastStatus.latest){const raw=fastHistoricalTarget(target,current);if(raw){applyHistoricalOutcome(current,raw,minutes);return;}}
+  if(forecastBusy){forecastMessage('等待上一筆外圈更新結束，接著只處理最新選擇。');return;}
+  forecastTimer=setTimeout(()=>{forecastTimer=null;runForecast()},delay);
+}
+function renderForecast(d){
+  if(!$('mapForecast').checked||!sensorMap||d.slot!==selected||mode!=='history'||forecastResult!==d)return;
+  if(!forecastLayer)forecastLayer=L.layerGroup();
+  const historical=d.mode==='historical_actual',bounds=sensorMap.getBounds().pad(.15),used=new Set();
+  for(const p of d.points){
+    if(!viewportContains(bounds,p))continue;
+    const key=rowIdentity(p),band=pmBand(p.pm25,'').id,dash=historical?'':'3 3';let entry=forecastMarkers.get(key);used.add(key);
+    if(!entry){
+      const marker=L.circleMarker([p.lat,p.lon],{renderer:mapRenderer,radius:10,weight:2.5,color:MAP_COLORS[band],fill:false,dashArray:dash,opacity:1});
+      entry={marker,p,d,band,dash};forecastMarkers.set(key,entry);
+      marker.on('click',()=>{const {p,d}=entry;if(forecastResult!==d)return;
+        const root=document.createElement('div');root.className='map-popup';
+        const lines=d.mode==='historical_actual'
+          ? [p.id+' · 歷史已知後續結果','起點：'+observationTime(d.slot*1000),'對照：'+observationTime(d.target_slot*1000),'起點實測：'+fmt(p.observed)+' μg/m³','目標實測：'+fmt(p.pm25)+' μg/m³','這個外圈直接使用歷史已知資料，沒有再做試算。']
+          : [p.id+' · 實驗性預測'+(d.deployment_id?' · '+d.selected_model+' / '+d.deployment_id.slice(0,8):''),'起算：'+observationTime(d.slot*1000),'目標：'+observationTime(d.target_slot*1000),'實測：'+fmt(p.observed)+' μg/m³','預測：'+fmt(p.pm25)+' μg/m³','上游取樣距離：'+fmt(p.transport_m,0)+' m','上游支持座標：'+p.support_count+' 個','風向及風速單位尚未驗證；非官方預報。'];
+        for(const line of lines){const el=document.createElement('p');el.textContent=line;root.append(el)}
+        mapPopup.setLatLng([p.lat,p.lon]).setContent(root).openOn(sensorMap);
+      });forecastLayer.addLayer(marker);
+    }else{
+      if(entry.p.lat!==p.lat||entry.p.lon!==p.lon)entry.marker.setLatLng([p.lat,p.lon]);
+      if(entry.band!==band||entry.dash!==dash)entry.marker.setStyle({color:MAP_COLORS[band],dashArray:dash});
+      Object.assign(entry,{p,d,band,dash});
+    }
+  }
+  for(const [key,entry] of forecastMarkers)if(!used.has(key)){forecastLayer.removeLayer(entry.marker);forecastMarkers.delete(key);}
+  if(!sensorMap.hasLayer(forecastLayer))forecastLayer.addTo(sensorMap);
+}
+let historicalVersionKey='',forecastWindVersionKey='';
+function refreshForecastWindVersion(){if(!forecastReady())return;const t=selected+Number($('forecastMinutes').value)*60;if(t<=(lastStatus?.latest??-Infinity))return;const key=JSON.stringify([selected,windVersion(selected)]);if(key===forecastWindVersionKey)return;const prior=forecastWindVersionKey;forecastWindVersionKey=key;if(prior&&forecastResult&&forecastResult.mode!=='historical_actual'){clearForecast('風標版本更新，將自動重新試算…');queueForecast();}}
+
+function refreshHistoricalVersion(){if(!forecastReady())return;const target=selected+Number($('forecastMinutes').value)*60;const known=lastStatus?.latest!=null&&target<=lastStatus.latest;const key=JSON.stringify([selected,target,known,known?fastVersion(fastHour(target)):null,lastStatus?.catalog_generation]);if(key===historicalVersionKey)return;historicalVersionKey=key;if(known){clearForecast();queueForecast();}}
+function applyHistoricalOutcome(base,target,minutes){
+  historicalVersionKey=JSON.stringify([base.slot,target.slot,true,fastVersion(fastHour(target.slot)),lastStatus?.catalog_generation]);
+      const d=historicalOutcome(base,target,minutes);
+      forecastResult=d;renderForecast(d);
+      const c=d.center_prediction;
+      const pair=d.paired_count?`｜相同裝置平均 ${fmt(d.paired_observed_mean)} → ${fmt(d.paired_predicted_mean)}`:'';
+      $('forecastStatus').textContent=`歷史後驗外圈 ${observationTime(d.target_slot*1000)}｜有結果 ${d.predicted_count}/${d.target_count} 台｜中心 ${c?fmt(c.observed)+' → '+fmt(c.pm25):'後續資料不足'}${pair}｜缺少對照 ${d.skipped.history_missing||0} 台。濃度單位 μg/m³；實心為起點實測、外圈為已知後續實測，這一段不再試算。`;
+}
+async function runForecast(){
+  if(!forecastReady()||forecastBusy)return;
+  const generation=forecastGeneration,slot=selected,base=current,minutes=Number($('forecastMinutes').value),targetSlot=slot+minutes*60;
+  forecastBusy=true;const inputWindVersion=windVersion(slot);
+  let retryDelay=null;
+  try{
+    if(lastStatus?.latest!=null&&targetSlot<=lastStatus.latest){
+      forecastMessage('正在讀取歷史已知後續資料…');
+      const target=await snapshotAt(targetSlot);
+      if(generation!==forecastGeneration||!forecastReady()||current!==base||slot!==selected)return;
+      if(!target?.available)throw Error(target?.message||'目標時間沒有可用資料');
+      applyHistoricalOutcome(base,target,minutes);
+      return;
+    }
+    forecastMessage('正在本機自動試算…（暫定風場假設，未驗證）');
+    const params=new URLSearchParams({slot:String(slot),center:activeCenter.trim(),radius:activeRadius,minutes:String(minutes),diffusivity:$('forecastDiffusion').value,assumption:'from_mps'});
+    const d=$('forecastDeployed')?.checked?await btPost('/api/forecast/deployed',Object.fromEntries(params)):await request('/api/forecast?'+params);
+    if(generation!==forecastGeneration||!forecastReady()||current!==base||slot!==selected)return;
+    if(targetSlot<=(lastStatus?.latest??-Infinity)||inputWindVersion!==windVersion(slot)){clearForecast();return;}
+    forecastResult=d;renderForecast(d);
+    const c=d.center_prediction;
+    const pair=d.paired_count?`｜相同裝置平均 ${fmt(d.paired_observed_mean)} → ${fmt(d.paired_predicted_mean)}`:'';
+    forecastWindVersionKey=JSON.stringify([slot,inputWindVersion]);
+    warmNeighborForecast(base,minutes);
+    $('forecastStatus').textContent=`實驗性預測${d.deployment_id?'｜部署 '+d.selected_model+' / '+d.deployment_id.slice(0,8)+(d.ledger_recorded?'（已留存首次前瞻預測）':'（未新增前瞻紀錄）'):''}${d.cache_hit?'（模型快取）':''} ${observationTime(d.target_slot*1000)}｜${d.selected_model==='hybrid:50'?'外部融合風場':'風標'} ${observationTime(d.wind_slot*1000)}｜有結果 ${d.predicted_count}/${d.target_count} 台｜中心 ${c?fmt(c.observed)+' → '+fmt(c.pm25):'資料支持不足'}${pair}｜風標不足 ${d.skipped.wind_support||0} 台、PM2.5 支持不足 ${d.skipped.pm_support||0} 台${d.selected_model==='hybrid:50'?'、融合支持不足 '+(d.skipped.fusion_missing||0)+' 台':''}。濃度單位 μg/m³；實心為起算實測、虛線外圈為目標時間預測（無外圈＝無預測）；無準確率保證。`;
+  }catch(e){
+    if(generation===forecastGeneration&&forecastEnabled()){
+      const msg=String(e.message||e);
+      retryDelay=(targetSlot>(lastStatus?.latest??-Infinity))&&((msg.includes('運算進行中')||msg.includes('更新中')||msg.includes('請求逾時'))?2000:msg.includes('缺少同時段')?15000:null);
+      forecastMessage('無法更新外圈：'+msg+(retryDelay?' 將自動重試。':''));
+    }
+  }finally{
+    forecastBusy=false;
+    if(generation!==forecastGeneration){if(forecastReady())queueForecast();}
+    else if(retryDelay!=null&&forecastReady()){
+      clearTimeout(forecastTimer);forecastTimer=setTimeout(()=>{forecastTimer=null;runForecast()},retryDelay);
+    }
+  }
+}
+$('mapForecast').onchange=()=>{
+  clearForecast();const mount=$('forecastMount');mount.replaceChildren();if(!$('mapForecast').checked&&forecastLayer){forecastLayer.clearLayers();forecastMarkers.clear();forecastLayer=null;}
+  if($('mapForecast').checked){
+    mount.append($('forecastTemplate').content.cloneNode(true));
+    $('forecastMinutes').value=forecastSettings.minutes;$('forecastDiffusion').value=forecastSettings.diffusion;$('forecastAssume').checked=forecastSettings.assume;$('forecastDeployed').checked=forecastSettings.deployed;$('forecastDiffusion').disabled=forecastSettings.deployed;
+    $('forecastRun').onclick=()=>{clearForecast();queueForecast(0)};
+    for(const id of ['forecastMinutes','forecastDiffusion','forecastAssume','forecastDeployed'])$(id).onchange=()=>{
+      forecastSettings={minutes:$('forecastMinutes').value,diffusion:$('forecastDiffusion').value,assume:$('forecastAssume').checked,deployed:$('forecastDeployed').checked};$('forecastDiffusion').disabled=forecastSettings.deployed;
+      clearForecast();queueForecast();
+    };
+    queueForecast();
+  }
+};
+
+// V1.9: inert until opened; execution requires explicit Start.
+let btJob=null,btTimer=null,btGeneration=0,btResult=null,btBusy=false;
+function btDate(id){return Date.parse($(id).value+'+08:00')/1000}
+function btPost(path,data){return request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})}
+function btSelectedKs(){return [...$('btCandidates').querySelectorAll('input:checked')].map(el=>Number(el.dataset.btK))}
+function btUpdateCount(){const a=btDate('btStart'),b=btDate('btEnd'),stride=Number($('btStride').value)*60;const n=Math.floor((b-a)/stride)+1;const compare=$('btMode').value==='compare',release=$('btMode').value==='release',unified=$('btMode').value==='unified';$('btK').disabled=compare||release||unified;$('btCandidates').hidden=!(compare||release||unified);$('btUnifiedOptions').hidden=!unified;$('btSplitInfo').hidden=!compare;$('btReleaseInfo').hidden=!release;$('btGridOptions').hidden=$('btMode').value!=='grid'&&!(unified&&$('btUnifiedGrid').checked);$('btGridDownload').disabled=unified;$('btEnvironmentOptions').hidden=$('btMode').value!=='environment'&&!(unified&&$('btUnifiedEnvironment').checked);let text=Number.isFinite(n)&&n>0?`${n} 個起算時點（上限 288）`:'請選擇有效時間';if(compare&&Number.isFinite(n)&&n>0&&n<=288){const split=Math.floor(n*.7),boundary=a+split*stride,h=Number($('btHorizon').value)*60;const cal=Math.max(0,Math.min(split,Math.ceil((boundary-h-a)/stride)));text+=`｜校準 ${cal}、驗證 ${n-split}、隔離 ${split-cal}｜最多 ${(cal+n-split)*btSelectedKs().length} 次模型試算`;} if($('btMode').value==='environment'&&Number.isFinite(n)&&n>0){const split=Math.floor(n*.7),boundary=a+split*stride,h=Number($('btHorizon').value)*60,cal=Math.max(0,Math.min(split,Math.ceil((boundary-h-a)/stride)));text+=`｜校準 ${cal}（至少 10）、驗證 ${n-split}、隔離 ${split-cal}`;}if($('btMode').value==='grid'&&Number.isFinite(n)&&n>0)text+=`｜最多 ${n*2} 次模型試算`; if((release||unified)&&Number.isFinite(n)&&n>0&&n<=288){const i=Math.floor(n*.6),j=Math.floor(n*.8),h=Number($('btHorizon').value)*60,skip=Math.floor(h/stride),cal=Math.max(0,i-skip),screen=Math.max(0,j-i-skip),test=n-j;text+=`｜校準 ${cal}、篩選 ${screen}、最終測試 ${test}（須各 ≥10；篩選通過才測試）`;}$('btCount').textContent=text;}
+function btScope(){const el=$('btScope');if(!el)return;el.textContent=mode==='history'&&current?`下次回測固定區域：${current.center.id} · ${current.center.lat}, ${current.center.lon} · ${current.radius} km（開始時鎖定）`:'請先完成歷史地圖空間查詢，再開始回測。';}
+function btCell(row,value){const c=document.createElement('td');c.textContent=value;row.append(c)}
+function btTable(headers,rows){const wrap=document.createElement('div');wrap.className='tablewrap';const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody'),hr=document.createElement('tr');for(const h of headers){const th=document.createElement('th');th.textContent=h;hr.append(th)}head.append(hr);for(const data of rows){const row=document.createElement('tr');for(const v of data)btCell(row,v);body.append(row)}table.append(head,body);wrap.append(table);return wrap}
+// V1.11: render only the selected group axis and phase, not every result table.
+const BT_STRATA_AXES=[['region','區域方位'],['distance','距離帶'],['wind','局部風速'],['time','起算時段（台灣）']];
+function btStrataPhases(d){return d.comparison?Object.entries(d.phases).filter(([,p])=>p.strata).map(([key,p])=>[key,p.strata]):d.strata?[['single',d.strata]]:[]}
+function btRenderStrata(d){
+  const phases=btStrataPhases(d);if(!phases.length)return;
+  const root=document.createElement('section');const title=document.createElement('h3');title.textContent='分組預測誤差分析';root.append(title);
+  const notes=document.createElement('p');notes.className='muted';notes.textContent='以起算位置、起算時間分組；風速為起算位置 IDW 風向量大小（暫按 m/s），不是沿途平均風速。各維度各自涵蓋全部可評估配對，不可跨維度加總。少於 30 共同配對或 10 個有評分起算時點標為樣本少（經驗門檻，非顯著性檢定）。不依分組排名自動選 K。';root.append(notes);
+  const controls=document.createElement('div');controls.className='controls';
+  function selector(label,options){const l=document.createElement('label');l.className='field';l.textContent=label;const s=document.createElement('select');for(const [value,text] of options){const o=document.createElement('option');o.value=value;o.textContent=text;s.append(o)}l.append(s);controls.append(l);return s}
+  const phase=selector('期間',phases.map(([key])=>[key,key==='calibration'?'校準':key==='validation'?'保留驗證':'單組回測']));
+  if(phases.some(([key])=>key==='validation'))phase.value='validation';
+  const axis=selector('分組維度',BT_STRATA_AXES);root.append(controls);
+  const output=document.createElement('div');root.append(output);$('btResults').append(root);
+  const pct=v=>v==null?'—':(100*v).toFixed(2)+'%';
+  function draw(){const groups=phases.find(([key])=>key===phase.value)?.[1]?.[axis.value]||[];const rows=[];
+    for(const g of groups){for(const m of g.models){rows.push([g.label,g.eligible,g.paired,`${g.scored_origins}/${g.eligible_origins}`,pct(g.coverage),'K='+m.k,pct(m.own_coverage),fmt(m.metrics.mae),fmt(g.baseline.mae),fmt(m.metrics.rmse),fmt(g.baseline.rmse),fmt(m.metrics.bias),fmt(m.metrics.r2,3),pct(m.mae_skill),pct(m.rmse_skill),g.eligible===0?'無樣本':g.low_sample?'樣本少':'—'])}}
+    output.replaceChildren(btTable(['分組','可評估','共同配對','有評分／可評估時點','共同覆蓋率','參數','個別覆蓋率','MAE','基準 MAE','RMSE','基準 RMSE','Bias','R²','MAE 改善','RMSE 改善','樣本提示'],rows));}
+  phase.onchange=axis.onchange=draw;draw();
+}
+function btStrataCSV(d){const lines=[[],['phase','axis','group','label','eligible','common_pairs','eligible_origins','scored_origins','common_coverage','low_sample','K','own_paired','own_coverage','MAE','RMSE','Bias','R2','common_baseline_MAE','common_baseline_RMSE','common_baseline_Bias','common_baseline_R2','all_eligible_baseline_MAE','all_eligible_baseline_RMSE','MAE_skill','RMSE_skill']];
+  for(const [phase,strata] of btStrataPhases(d))for(const [axis,groups] of Object.entries(strata))for(const g of groups)for(const m of g.models)lines.push([phase,axis,g.key,g.label,g.eligible,g.paired,g.eligible_origins,g.scored_origins,g.coverage,g.low_sample,m.k,m.own_paired,m.own_coverage,m.metrics.mae,m.metrics.rmse,m.metrics.bias,m.metrics.r2,g.baseline.mae,g.baseline.rmse,g.baseline.bias,g.baseline.r2,g.all_eligible_baseline.mae,g.all_eligible_baseline.rmse,m.mae_skill,m.rmse_skill]);return lines;}
+function btRenderComparison(d){const el=$('btResults');const pct=v=>v==null?'—':(100*v).toFixed(2)+'%';const add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;el.append(node);return node};
+  add('h3',`${d.cancelled?'已取消 · 部分結果':'多組參數比較完成'}｜${d.processed}/${d.config.total} 起算時點`);
+  add('p',`固定中心 ${d.config.lat}, ${d.config.lon}｜半徑 ${d.config.radius} km｜+${d.config.minutes} 分鐘｜隔離 ${d.config.embargoed} 個起算時點｜驗證期起點 ${observationTime(d.config.validation_start*1000)}`);
+  add('p',d.selected_k==null?'尚無可選擇的校準候選參數。':`校準選出 K=${d.selected_k} m²/s（共同 MAE 最低；完全同分優先 50，再取較小 K）。${d.validation_selected?`保留期間 MAE ${fmt(d.validation_selected.metrics.mae)}，相對持續性改善 ${pct(d.validation_selected.mae_skill)}。`:'尚無完整可評分的保留期間結果。'} 不自動修改地圖設定。`);
+  for(const [key,label] of [['calibration','校準期間（用於選擇 K）'],['validation','保留驗證期間（不參與選擇）']]){const p=d.phases[key];if(!p)continue;add('h3',label);add('p',`完成 ${p.processed}/${p.total} 起算時點｜共同配對 ${p.counts.paired||0}/${p.counts.eligible||0}｜共同覆蓋率 ${pct(p.coverage)}｜有評分時點 ${p.counts.scored_origins||0}｜起算缺漏 ${p.counts.missing_origin||0}｜風標缺漏 ${p.counts.missing_wind||0}｜驗證缺漏 ${p.counts.missing_target||0}｜排除位置變動 ${p.counts.moved_pairs||0}`);
+    const metric=(m)=>[m.n,fmt(m.mae),fmt(m.rmse),fmt(m.bias),fmt(m.r2,3)];
+    const rows=p.models.map(x=>[String(x.k)+(x.k===d.selected_k?'（校準選定）':''),...metric(x.metrics),pct(x.own_coverage),pct(x.mae_skill),pct(x.rmse_skill)]);
+    rows.push(['持續性（共同）',...metric(p.baseline),pct(p.coverage),'—','—'],['持續性（全部可評估）',...metric(p.all_eligible_baseline),p.counts.eligible?'100%':'—','—','—']);el.append(btTable(['K／基準','共同配對數','MAE','RMSE','Bias','R²','各自覆蓋率','MAE 改善','RMSE 改善'],rows));
+  }
+  add('p','比較指標採所有候選 K 的共同配對；各自覆蓋率只代表可預測比例。誤差單位 μg/m³。資料不足、低覆蓋率或驗證改善為負時，不宜採用校準候選。驗證期其他 K 的數值僅供診斷，不能再用來選參數後宣稱獨立驗證。');
+  add('h3','各起算時點明細');el.append(btTable(['期間','起算','目標','可評估','共同配對','基準 MAE',...d.config.diffusivities.map(k=>'K='+k+' MAE'),'狀態'],d.series.map(r=>[r.phase==='calibration'?'校準':'驗證',observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,fmt(r.baseline_mae),...r.models.map(m=>fmt(m.metrics.mae)),r.reason||'完成'])));$('btExport').disabled=false;
+}
+function btRenderGrid(d){const el=$('btResults'),pct=v=>v==null?'—':(100*v).toFixed(2)+'%',add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;el.append(node);return node};
+  add('h3',`${d.cancelled?'已取消 · 部分結果':'網格與 IDW 比較完成'}｜${d.processed}/${d.config.total} 時點`);
+  add('p',`固定 K=${d.config.diffusivity} m²/s｜+${d.config.minutes} 分鐘｜共同配對 ${d.counts.paired||0}/${d.counts.eligible||0}｜共同覆蓋率 ${pct(d.coverage)}｜網格缺漏時點 ${d.counts.missing_grid||0}｜風標缺漏 ${d.counts.missing_wind||0}｜成功網格 ${d.counts.grid_blocks||0} 區塊／失敗 ${d.counts.grid_blocks_failed||0} 區塊`);
+  const vals=m=>[m.n,fmt(m.mae),fmt(m.rmse),fmt(m.bias),fmt(m.r2,3)];
+  el.append(btTable(['模型','共同配對','MAE','RMSE','Bias','R²','個別覆蓋率','MAE 改善','RMSE 改善'],[...d.models.map(m=>[m.source==='grid'?'網格 U/V':'測站 IDW',...vals(m.metrics),pct(m.own_coverage),pct(m.mae_skill),pct(m.rmse_skill)]),['持續性（共同）',...vals(d.baseline),pct(d.coverage),'—','—'],['持續性（全部）',...vals(d.all_eligible_baseline),d.counts.eligible?'100%':'—','—','—']]));
+  add('p','事後回溯比較，未證明網格資料在起算當時已發布。共同配對為零時不可比較誤差。模型不自動切換。');
+  add('h3','網格來源與時間');el.append(btTable(['網格時間','基準時間','預報時效(h)','網格大小','經緯間距(度)','有效向量','取得時間','狀態'],d.grid_blocks.map(g=>[observationTime(g.slot*1000),g.ref_time==null?'—':observationTime(g.ref_time*1000),g.forecast_hours??'—',g.nx?`${g.nx} × ${g.ny}`:'—',g.dx?`${g.dx} / ${g.dy}`:'—',g.valid??'—',g.fetched?observationTime(g.fetched*1000):'—',g.error||`${g.downloaded?'本次下載':'SQLite'}${g.unit_assumed?'；單位未標示，假設 m/s':''}`])));
+  add('h3','各起算時點');el.append(btTable(['起算','目標','網格年齡(分鐘)','可評估','共同','IDW MAE','網格 MAE','基準 MAE','狀態'],d.series.map(r=>[observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.grid_age_minutes,r.eligible,r.paired,fmt(r.models[0]?.metrics.mae),fmt(r.models[1]?.metrics.mae),fmt(r.baseline?.mae),[r.reason,...Object.entries(r.model_reasons).map(([k,v])=>k+': '+v)].filter(Boolean).join('；')||'完成'])));$('btExport').disabled=false;
+}
+function btGridCSV(d){const lines=[['model',d.model],['retrospective',true],['K',d.config.diffusivity],['latitude',d.config.lat],['longitude',d.config.lon],['radius_km',d.config.radius],['horizon_min',d.config.minutes],['stride_min',d.config.stride],['cancelled',d.cancelled],['common_coverage',d.coverage],[],['model','n','MAE','RMSE','Bias','R2','own_paired','own_coverage','mae_skill','rmse_skill']];const vals=m=>['n','mae','rmse','bias','r2'].map(k=>m[k]);for(const m of d.models)lines.push([m.source,...vals(m.metrics),m.own_paired,m.own_coverage,m.mae_skill,m.rmse_skill]);lines.push(['persistence_common',...vals(d.baseline)],['persistence_all',...vals(d.all_eligible_baseline)],[],['grid_Taipei','ref_Taipei','forecast_hours','nx','ny','dx','dy','valid','fetched_Taipei','downloaded','unit_assumed','error']);for(const g of d.grid_blocks)lines.push([observationTime(g.slot*1000),g.ref_time==null?null:observationTime(g.ref_time*1000),g.forecast_hours,g.nx,g.ny,g.dx,g.dy,g.valid,g.fetched?observationTime(g.fetched*1000):null,g.downloaded,g.unit_assumed,g.error]);lines.push([],['origin_Taipei','target_Taipei','grid_age_minutes','eligible','common','IDW_MAE','grid_MAE','baseline_MAE','reason','IDW_reason','grid_reason']);for(const r of d.series)lines.push([observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.grid_age_minutes,r.eligible,r.paired,r.models[0]?.metrics.mae,r.models[1]?.metrics.mae,r.baseline?.mae,r.reason,r.model_reasons.idw,r.model_reasons.grid]);return lines;}
+function btEnvironmentTemplate(){
+  // Empty rows are deliberate: never distribute invented observations as real data.
+  const data={schema:'aq-environment-v1',crs:'EPSG:4326',sources:{provenance:'請填實際清冊、版本、來源類別及轉換方式',kind:'grid',pollutant:'PM2.5',unit:'kg/year',coverage_complete:false,bbox:[],available_at:null,valid_from:null,valid_to:null,rows:[]},terrain:{provenance:'請填實際 DTM 版本、坐標轉換及取樣方法',unit:'m',available_at:null,valid_from:null,valid_to:null,rows:[]},weather:{provenance:'請填實際 CODiS 來源、逐時雨量及公開時間證據',units:{temperature_c:'C',humidity_pct:'%',rain_1h_mm:'mm'},rows:[]},format_notes:{sources_row:{id:'識別碼',lat:'數字',lon:'數字',pm25_kg_year:'數字'},terrain_row:{lat:'數字',lon:'數字',elevation_m:'數字'},weather_row:{id:'站號',lat:'數字',lon:'數字',observed_at:'ISO 8601 含時區',available_at:'ISO 8601 含時區',temperature_c:'數字',humidity_pct:'數字',rain_1h_mm:'數字'},bbox:'[西,南,東,北]；須確認來源類別完整覆蓋才設 coverage_complete=true',validity:'valid_from 含、valid_to 不含；available_at 為有證據的公開時間，非推估年份；填妥所有必填值方可匯入'}};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='aq-environment-template.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function btRenderEnvironment(d){const el=$('btResults'),pct=v=>v==null?'—':(100*v).toFixed(2)+'%',add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;el.append(node);return node};
+  add('h3',`${d.cancelled?'已取消 · 部分結果':'環境因子比較完成'}｜${d.processed}/${d.config.total} 時點`);
+  add('p',`資料集 SHA-256：${d.dataset_id}｜固定 K=${d.config.diffusivity}｜校準配對 ${d.fit_pairs}／${d.fit_origins} 時點｜${d.coefficients?'係數已鎖定':'校準資料不足，未建立修正模型'}`);
+  add('p','排放為距離加權清冊指標，並非即時排放或擴散濃度；高程與氣象為起算位置鄰近取樣。校準殘差模型僅供回溯研究，未自動部署。');
+  el.append(btTable(['資料層','來源／版本','筆數','公開時間','有效起迄'],Object.entries(d.dataset).map(([key,v])=>[key,v.provenance,v.count,v.available_at==null?'逐筆':observationTime(v.available_at*1000),v.valid_from==null?'逐筆':`${observationTime(v.valid_from*1000)} ～ ${observationTime(v.valid_to*1000)}`])));
+  el.append(btTable(['特徵（固定尺度）','校準係數'],d.features.map((f,i)=>[f,fmt(d.coefficients?.[i],6)])));
+  for(const [phase,p] of Object.entries(d.phases)){add('h3',phase==='calibration'?'校準資料（不呈現擬合內誤差）':'保留驗證期間');add('p',`時點 ${p.processed}/${p.total}｜可評估 ${p.counts.eligible||0}｜IDW 覆蓋 ${pct(p.idw_coverage)}｜完整特徵覆蓋 ${pct(p.feature_coverage)}｜共同配對 ${p.counts.paired||0}｜缺漏 ${JSON.stringify(p.missing)}`);if(phase==='validation'){const vals=m=>[m.n,fmt(m.mae),fmt(m.rmse),fmt(m.bias),fmt(m.r2,3)];el.append(btTable(['模型','共同配對','MAE','RMSE','Bias','R²'],[['IDW',...vals(p.metrics.idw)],['環境修正',...vals(p.metrics.environment)],['持續性（共同）',...vals(p.metrics.persistence)],['持續性（全部）',...vals(p.all_eligible_baseline)]]));add('p',`修正相對 IDW MAE 改善 ${pct(p.mae_vs_idw)}｜相對持續性 MAE 改善 ${pct(p.mae_skill)}｜共同覆蓋率 ${pct(p.coverage)}${(p.counts.paired||0)<30||(p.counts.scored_origins||0)<10?'｜樣本少，不宜下定論':''}`);}}
+  el.append(btTable(['期間','起算','目標','可評估','IDW 配對','完整特徵','共同','IDW MAE','修正 MAE','持續性 MAE','狀態'],d.series.map(r=>[r.phase,observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.idw_paired,r.feature_paired,r.paired,fmt(r.metrics.idw?.mae),fmt(r.metrics.environment?.mae),fmt(r.metrics.persistence?.mae),r.reason||'完成'])));$('btExport').disabled=false;
+}
+function btEnvironmentCSV(d){const lines=[['model',d.model],['dataset_sha256',d.dataset_id],['retrospective',true],['cancelled',d.cancelled],['latitude',d.config.lat],['longitude',d.config.lon],['radius_km',d.config.radius],['K',d.config.diffusivity],['horizon_min',d.config.minutes],['stride_min',d.config.stride],['validation_start_Taipei',observationTime(d.config.validation_start*1000)],['embargoed',d.config.embargoed],['fit_pairs',d.fit_pairs],['fit_origins',d.fit_origins],['ridge',d.ridge],['feature','coefficient'],...d.features.map((f,i)=>[f,d.coefficients?.[i]]),[],['dataset_layer','metadata_json'],...Object.entries(d.dataset).map(([k,v])=>[k,JSON.stringify(v)]),[],['phase','model','n','MAE','RMSE','Bias','R2','eligible','idw_coverage','feature_coverage','common_coverage','missing_json','MAE_vs_IDW','MAE_skill','RMSE_skill']];const vals=m=>['n','mae','rmse','bias','r2'].map(k=>m[k]);for(const [phase,p] of Object.entries(d.phases))for(const [m,v] of Object.entries({...p.metrics,persistence_all:p.all_eligible_baseline}))lines.push([phase,m,...vals(v),p.counts.eligible||0,p.idw_coverage,p.feature_coverage,p.coverage,JSON.stringify(p.missing),m==='environment'?p.mae_vs_idw:null,m==='environment'?p.mae_skill:null,m==='environment'?p.rmse_skill:null]);lines.push([],['phase','origin_Taipei','target_Taipei','eligible','idw_paired','feature_paired','common','IDW_MAE','environment_MAE','persistence_MAE','reason','missing_json']);for(const r of d.series)lines.push([r.phase,observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.idw_paired,r.feature_paired,r.paired,r.metrics.idw?.mae,r.metrics.environment?.mae,r.metrics.persistence?.mae,r.reason,JSON.stringify(r.missing)]);return lines;}
+
+function btRenderRelease(d){const el=$('btResults'),pct=v=>v==null?'—':(100*v).toFixed(2)+'%',add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;el.append(node);return node};
+ const labels={calibration:'校準',screening:'篩選',test:'最終測試'},decisions={retrospective_pass:'回溯候選門檻通過（非正式部署驗證）',rejected:'候選未通過改善門檻',insufficient:'資料或覆蓋不足',cancelled:'已取消，無驗收結論'};
+ add('h3',decisions[d.decision]||d.decision);add('p',`鎖定 K：${d.selected_k??'—'}｜處理 ${d.processed}/${d.config.total} 時點｜隔離 ${d.config.embargoed} 時點｜篩選起點 ${observationTime(d.config.validation_start*1000)}｜最終測試起點 ${observationTime(d.config.test_start*1000)}`);
+ const checkLabels={completed:'完整處理',pairs:'共同配對 ≥100',origins:'有評分時點 ≥10',coverage:'共同覆蓋率 ≥80%',origin_coverage:'有評分時點覆蓋率 ≥80%',selected_present:'候選有評分',persistence_mae:'MAE 相對持續性改善 ≥5%',persistence_rmse:'RMSE 不劣於持續性',default_mae:'MAE 不劣於 K=50',default_rmse:'RMSE 不劣於 K=50'};
+ for(const [phase,label] of Object.entries(labels)){const p=d.phases[phase];add('h3',label);if(!p){add('p','未執行（前階段未通過或已取消）');continue}add('p',`完成 ${p.processed}/${p.total}｜共同配對 ${p.counts.paired||0}/${p.counts.eligible||0}｜共同覆蓋 ${pct(p.coverage)}｜有效時點 ${p.counts.scored_origins||0}｜起算缺漏 ${p.counts.missing_origin||0}｜風標缺漏 ${p.counts.missing_wind||0}｜目標缺漏 ${p.counts.missing_target||0}｜清單座標配對 ${p.counts.catalog_pairs||0}`);
+ const vals=m=>[m.n,fmt(m.mae),fmt(m.rmse),fmt(m.bias),fmt(m.r2,3)];const rows=p.models.map(m=>[String(m.k)+(m.k===d.selected_k?'（鎖定）':''),...vals(m.metrics),pct(m.own_coverage),pct(m.mae_skill),pct(m.rmse_skill)]);rows.push(['持續性（共同）',...vals(p.baseline),pct(p.coverage),'—','—'],['持續性（全部）',...vals(p.all_eligible_baseline),p.counts.eligible?'100%':'—','—','—']);el.append(btTable(['K／基準','n','MAE','RMSE','Bias','R²','各自覆蓋','MAE 改善','RMSE 改善'],rows));
+ if(d.gates[phase])el.append(btTable(['驗收條件','結果'],Object.entries(d.gates[phase].checks).map(([k,v])=>[checkLabels[k]||k,v?'通過':'未通過'])));}
+ add('h3','資料可追溯性');add('p',`協定 ${d.protocol}｜讀取快照 manifest SHA-256：${d.manifest_sha256}｜${Object.keys(d.manifest).length} 個清單／資料區塊紀錄。CSV 含各區塊雜湊及缺漏紀錄。`);
+ add('p','只評估 IDW 擴散 K，不包含網格及環境模型。使用當前已封存的回溯資料，無法證明資料當時已公開。時間相關、空間相關及反覆調參仍可能造成偏差；門檻為工程篩選，非統計顯著性。未自動修改地圖 K。');
+ add('h3','起算時點明細');el.append(btTable(['階段','起算','目標','可評估','共同','持續性 MAE','候選 MAE','K=50 MAE','狀態'],d.series.map(r=>[labels[r.phase],observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,fmt(r.baseline_mae),fmt(r.models.find(m=>m.k===d.selected_k)?.metrics.mae),fmt(r.models.find(m=>m.k===50)?.metrics.mae),r.reason||'完成'])));$('btExport').disabled=false;
+}
+function btReleaseCSV(d){const lines=[['protocol',d.protocol],['model',d.model],['decision',d.decision],['selected_k',d.selected_k],['cancelled',d.cancelled],['retrospective',true],['manifest_sha256',d.manifest_sha256],['started',observationTime(d.started*1000)],['config_json',JSON.stringify(d.config)],['thresholds_json',JSON.stringify(d.thresholds)],[],['phase','gate','passed']];for(const [phase,g] of Object.entries(d.gates))for(const [k,v] of Object.entries(g.checks))lines.push([phase,k,v]);lines.push([],['phase','model','n','MAE','RMSE','Bias','R2','own_coverage','common_coverage','mae_skill','rmse_skill','counts_json']);const vals=m=>['n','mae','rmse','bias','r2'].map(k=>m[k]);for(const [phase,p] of Object.entries(d.phases)){for(const m of p.models)lines.push([phase,m.k,...vals(m.metrics),m.own_coverage,p.coverage,m.mae_skill,m.rmse_skill,JSON.stringify(p.counts)]);lines.push([phase,'persistence_common',...vals(p.baseline),p.coverage,p.coverage,null,null,JSON.stringify(p.counts)],[phase,'persistence_all',...vals(p.all_eligible_baseline),p.counts.eligible?1:null,p.coverage,null,null,JSON.stringify(p.counts)]);}lines.push([],['phase','origin_Taipei','target_Taipei','eligible','common','K','own_paired','MAE','RMSE','Bias','R2','baseline_MAE','reason','model_reason']);for(const r of d.series)for(const m of r.models)lines.push([r.phase,observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,m.k,m.own_paired,...vals(m.metrics).slice(1),r.baseline_mae,r.reason,m.reason]);lines.push([],['input','sha256','fetched_epoch','mask','missing']);for(const [key,v] of Object.entries(d.manifest))lines.push([key,typeof v==='string'?v:v?.sha256,v?.fetched,v?.mask,v===null]);return lines;}
+
+function btRenderUnified(d){const el=$('btResults'),pct=v=>v==null?'—':(100*v).toFixed(2)+'%',add=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;el.append(node);return node};
+ const labels={calibration:'校準（僅基準／訓練支持）',screening:'篩選（全部候選）',test:'最終測試（鎖定候選）'},decisions={retrospective_pass:'回溯候選門檻通過（非部署驗證）',rejected:'候選未通過改善門檻',insufficient:'資料或覆蓋不足',cancelled:'已取消，無驗收結論'};
+ add('h3',decisions[d.decision]||d.decision);add('p',`鎖定模型：${d.selected_model??'—'}｜候選：${d.candidates.join('、')}｜處理 ${d.processed}/${d.config.total}｜隔離 ${d.config.embargoed}｜篩選 ${observationTime(d.config.validation_start*1000)}｜測試 ${observationTime(d.config.test_start*1000)}`);
+ if(d.config.include_environment){add('p',`環境資料 ${d.config.environment_dataset_id}｜訓練 ${d.fit_pairs} 配對、${d.fit_origins} 時點｜Ridge ${d.ridge}`);if(d.coefficients)el.append(btTable(['特徵','係數'],d.features.map((f,i)=>[f,fmt(d.coefficients[i],6)])));}
+ const vals=m=>[m.n,fmt(m.mae),fmt(m.rmse),fmt(m.bias),fmt(m.r2,3)];const checks={completed:'完整處理',pairs:'共同配對 ≥100',origins:'有效時點 ≥10',coverage:'共同覆蓋 ≥80%',origin_coverage:'時點覆蓋 ≥80%',selected_present:'候選有評分',environment_fit:'環境校準成功',persistence_mae:'MAE 改善 ≥5%',persistence_rmse:'RMSE 不劣於持續性',default_mae:'MAE 不劣於 IDW K=50',default_rmse:'RMSE 不劣於 IDW K=50'};
+ for(const [phase,label] of Object.entries(labels)){const p=d.phases[phase];add('h3',label);if(!p){add('p','未執行');continue}add('p',`完成 ${p.processed}/${p.total}｜共同 ${p.counts.paired||0}/${p.counts.eligible||0}｜覆蓋 ${pct(p.coverage)}｜時點 ${p.counts.scored_origins||0}｜缺漏 ${JSON.stringify(p.counts)}｜環境缺漏 ${JSON.stringify(p.missing)}`);const rows=p.models.map(m=>[m.id,...vals(m.metrics),pct(m.own_coverage),pct(m.mae_skill),pct(m.rmse_skill)]);rows.push(['持續性（共同）',...vals(p.baseline),pct(p.coverage),'—','—'],['持續性（全部）',...vals(p.all_eligible_baseline),p.counts.eligible?'100%':'—','—','—']);el.append(btTable(['模型','n','MAE','RMSE','Bias','R²','個別覆蓋','MAE 改善','RMSE 改善'],rows));if(d.gates[phase])el.append(btTable(['驗收條件','結果'],Object.entries(d.gates[phase].checks).map(([k,v])=>[checks[k]||k,v?'通過':'未通過'])));}
+ add('p',`快照 SHA-256：${d.manifest_sha256}。僅回溯研究，無法證明資料當時已公開；工程門檻非顯著性檢定。最終測試共同樣本只涵蓋鎖定候選與基準，不可跨階段直接比較 MAE。`);
+ add('h3','逐時點明細');el.append(btTable(['階段','起算','目標','可評估','共同','模型','個別配對','MAE','持續性 MAE','原因'],d.series.flatMap(r=>r.models.map(m=>[labels[r.phase],observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,m.id,m.own_paired,fmt(m.metrics.mae),fmt(r.baseline_mae),m.reason||r.reason||'完成']))));$('btExport').disabled=false;
+}
+function btUnifiedCSV(d){const lines=[['protocol',d.protocol],['decision',d.decision],['selected_model',d.selected_model],['cancelled',d.cancelled],['retrospective',true],['manifest_sha256',d.manifest_sha256],['started_epoch',d.started],['config_json',JSON.stringify(d.config)],['thresholds_json',JSON.stringify(d.thresholds)],['candidates',d.candidates.join(' ')],['fit_pairs',d.fit_pairs],['fit_origins',d.fit_origins],['ridge',d.ridge],['features_json',JSON.stringify(d.features)],['coefficients_json',JSON.stringify(d.coefficients)],[],['phase','gate','passed']];for(const [phase,g] of Object.entries(d.gates))for(const [k,v] of Object.entries(g.checks))lines.push([phase,k,v]);const vals=m=>['n','mae','rmse','bias','r2'].map(k=>m[k]);lines.push([],['phase','model','n','MAE','RMSE','Bias','R2','own_coverage','common_coverage','mae_skill','rmse_skill','counts_json','missing_json']);for(const [phase,p] of Object.entries(d.phases)){for(const m of p.models)lines.push([phase,m.id,...vals(m.metrics),m.own_coverage,p.coverage,m.mae_skill,m.rmse_skill,JSON.stringify(p.counts),JSON.stringify(p.missing)]);lines.push([phase,'persistence_common',...vals(p.baseline),p.coverage,p.coverage,null,null,JSON.stringify(p.counts),JSON.stringify(p.missing)],[phase,'persistence_all',...vals(p.all_eligible_baseline),p.counts.eligible?1:null,p.coverage,null,null,JSON.stringify(p.counts),JSON.stringify(p.missing)]);}lines.push([],['phase','origin_Taipei','target_Taipei','eligible','common','model','own_paired','MAE','RMSE','Bias','R2','baseline_MAE','reason','model_reason','missing_json']);for(const r of d.series)for(const m of r.models)lines.push([r.phase,observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,m.id,m.own_paired,...vals(m.metrics).slice(1),r.baseline_mae,r.reason,m.reason,JSON.stringify(r.missing)]);lines.push([],['input','sha256','fetched_epoch','mask','missing','error']);for(const [key,v] of Object.entries(d.manifest))lines.push([key,typeof v==='string'?v:v?.sha256,v?.fetched,v?.mask,v===null,v?.error]);return lines;}
+
+function btRender(d){btResult=d;const el=$('btResults');if(!el)return;el.replaceChildren();if(d.unified_validation){btRenderUnified(d);return}if(d.release_validation){btRenderRelease(d);return}if(d.environment_comparison){btRenderEnvironment(d);return}if(d.grid_comparison){btRenderGrid(d);return}if(d.comparison){btRenderComparison(d);btRenderStrata(d);return}const c=d.counts,m=d.model_metrics,p=d.baseline_metrics,all=d.all_eligible_baseline;const title=document.createElement('h3');title.textContent=`${d.cancelled?'已取消 · 部分結果':'回測完成'}｜${d.processed}/${d.config.total} 起算時點`;el.append(title);
+  const pct=v=>v==null?'—':(100*v).toFixed(2)+'%';const summary=document.createElement('p');summary.textContent=`固定中心 ${d.config.lat}, ${d.config.lon}｜半徑 ${d.config.radius} km｜+${d.config.minutes} 分鐘｜K=${d.config.diffusivity}｜有效配對 ${m.n.toLocaleString()} / ${(c.eligible||0).toLocaleString()}｜模型覆蓋率 ${pct(d.coverage)}｜MAE 改善 ${pct(d.mae_skill)}｜RMSE 改善 ${pct(d.rmse_skill)}（負值表示劣於基準）`;el.append(summary);
+  el.append(btTable(['模型','配對數','MAE','RMSE','Bias','R²'],[['V1.8 平流＋擴散',m.n,fmt(m.mae),fmt(m.rmse),fmt(m.bias),fmt(m.r2,3)],['持續性（共同樣本）',p.n,fmt(p.mae),fmt(p.rmse),fmt(p.bias),fmt(p.r2,3)],['持續性（所有可評估樣本）',all.n,fmt(all.mae),fmt(all.rmse),fmt(all.bias),fmt(all.r2,3)]]));
+  const notes=document.createElement('p');notes.className='muted';notes.textContent=`有共同評分時點 ${c.scored_origins||0}｜起算缺漏 ${c.missing_origin||0}｜風標缺漏 ${c.missing_wind||0}｜驗證缺漏 ${c.missing_target||0}｜模型不支持 ${c.unsupported||0}｜排除位置變動配對 ${c.moved_pairs||0}｜共同配對使用清單座標 ${c.catalog_pairs||0}。缺漏原因可重疊。MAE/RMSE/Bias 單位 μg/m³；R² 無變異時不定義。`;el.append(notes);
+  const h=document.createElement('h3');h.textContent='各起算時點誤差';el.append(h);
+  // Compact SVG trend, rendered only when results exist. Gaps stay gaps.
+  const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');chart.setAttribute('viewBox','0 0 800 180');chart.setAttribute('role','img');chart.setAttribute('aria-label','各起算時間模型與持續性 MAE 比較');chart.style.cssText='width:100%;max-height:230px;background:var(--input);border:1px solid var(--border);border-radius:8px';
+  const values=d.series.flatMap(r=>[r.model_mae,r.baseline_mae]).filter(v=>v!=null),max=Math.max(1,...values);const ns='http://www.w3.org/2000/svg';function svg(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!=null)n.textContent=text;chart.append(n)}
+  for(let i=0;i<=4;i++){const y=145-i*30;svg('line',{x1:45,x2:785,y1:y,y2:y,stroke:'var(--border)'});svg('text',{x:40,y:y+4,'text-anchor':'end',fill:'var(--muted)','font-size':10},(max*i/4).toFixed(1))}
+  for(const [key,color] of [['model_mae','#369ef3'],['baseline_mae','#e6a23c']]){let path='',active=false;d.series.forEach((r,i)=>{if(r[key]==null){active=false;return}const x=45+740*i/Math.max(1,d.series.length-1),y=145-120*r[key]/max;path+=(active?' L':' M')+x+' '+y;active=true;svg('circle',{cx:x,cy:y,r:2,fill:color})});svg('path',{d:path,fill:'none',stroke:color,'stroke-width':1.8})}svg('text',{x:45,y:165,fill:'var(--muted)','font-size':10},'藍：模型 MAE　橘：持續性 MAE　缺漏不連線');el.append(chart);
+  el.append(btTable(['起算時間','驗證時間','可評估','共同配對','模型 MAE','基準 MAE','狀態'],d.series.map(r=>[observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,fmt(r.model_mae),fmt(r.baseline_mae),r.reason||'完成'])));$('btExport').disabled=false;btRenderStrata(d);
+}
+function btStopPolling(){clearTimeout(btTimer);btTimer=null}
+async function btPoll(g,id){if(g!==btGeneration||!$('btStatus'))return;try{const d=await request('/api/backtest/status?id='+encodeURIComponent(id));if(g!==btGeneration||!$('btStatus'))return;$('btProgress').max=d.total;$('btProgress').value=d.done;$('btStatus').textContent=`${d.phase==='running'?'回測中':d.phase==='completed'?'已完成':d.phase==='cancelled'?'已取消':'失敗'}｜${d.done}/${d.total}${d.last?'｜'+(d.last.phase==='calibration'?'校準 ':d.last.phase==='validation'?'驗證 ':d.last.phase==='screening'?'篩選 ':d.last.phase==='test'?'最終測試 ':'')+observationTime(d.last.slot*1000):''}${d.error?'｜'+d.error:''}`;if(d.phase==='running'){btTimer=setTimeout(()=>btPoll(g,id),700);return}btJob=null;btBusy=false;$('btRun').disabled=false;$('btCancel').disabled=true;if(d.result){btRender(d.result);if($('modelRegistry')?.open)registryRefresh()}}catch(e){if(g!==btGeneration||!$('btStatus'))return;$('btStatus').textContent='回測狀態讀取失敗：'+e.message;btTimer=setTimeout(()=>btPoll(g,id),2000);/* retain job ID and retry status */}}
+async function btStart(){if(btBusy||btJob)return;btScope();if(mode!=='history'||!current||!current.center){$('btStatus').textContent='請先載入歷史地圖資料。';return}if(!$('btAssume').checked){$('btStatus').textContent='請先同意暫定風場假設。';return}const config={start:btDate('btStart'),end:btDate('btEnd'),minutes:Number($('btHorizon').value),stride:Number($('btStride').value),diffusivity:Number($('btK').value),lat:current.center.lat,lon:current.center.lon,radius:current.radius,assumption:'from_mps'};if($('btMode').value==='compare'){config.comparison=true;config.diffusivities=btSelectedKs();if(config.diffusivities.length<2){$('btStatus').textContent='至少選擇兩組 K。';return;}}if($('btMode').value==='release'){config.release_validation=true;config.diffusivities=btSelectedKs();if(config.diffusivities.length<2||!config.diffusivities.includes(50)){$('btStatus').textContent='候選驗證至少兩組 K 且必須包含 50。';return}}if($('btMode').value==='grid'){if(!$('btGridAssume').checked){$('btStatus').textContent='請確認網格風場假設。';return}config.grid_comparison=true;config.grid_assumption=true;config.grid_download=$('btGridDownload').checked;}const unified=$('btMode').value==='unified';if(unified){config.unified_validation=true;config.diffusivities=btSelectedKs();if(config.diffusivities.length<2||!config.diffusivities.includes(50)){$('btStatus').textContent='統一驗收至少兩組 K 且必須包含 50。';return}config.include_grid=$('btUnifiedGrid').checked;config.include_environment=$('btUnifiedEnvironment').checked;if(config.include_grid&&!$('btGridAssume').checked){$('btStatus').textContent='請確認網格風場假設。';return}config.grid_assumption=config.include_grid;}const envMode=$('btMode').value==='environment'||(unified&&config.include_environment);const envFile=envMode?$('btEnvironmentFile').files[0]:null;const envId=envMode?$('btEnvironmentId').value.trim():'';if(envMode){if(!$('btEnvironmentAssume').checked){$('btStatus').textContent='請確認環境資料假設。';return}if(Boolean(envFile)===Boolean(envId)||envFile?.size>8*1024*1024){$('btStatus').textContent='請擇一提供 8 MiB 以下 JSON 或資料集 SHA-256。';return}if(!unified)config.environment_comparison=true;config.environment_assumption=true;}if(!Number.isFinite(config.start)||!Number.isFinite(config.end)){$('btStatus').textContent='請輸入有效起算時間。';return}const g=++btGeneration;btBusy=true;btResult=null;$('btResults').replaceChildren();$('btExport').disabled=true;$('btRun').disabled=true;$('btStatus').textContent='建立本機回測工作…';$('btProgress').value=0;try{if(envMode){if(envFile)config.environment_data=JSON.parse(await envFile.text());else config.environment_dataset_id=envId;if(g!==btGeneration||!$('btStatus'))return;}const d=await btPost('/api/backtest/start',config);if(g!==btGeneration||!$('btStatus')){await btPost('/api/backtest/cancel',{id:d.id});return}btJob=d.id;$('btCancel').disabled=false;btPoll(g,d.id)}catch(e){if(g!==btGeneration||!$('btStatus'))return;btBusy=false;$('btRun').disabled=false;$('btStatus').textContent=e.message}}
+function btComparisonCSV(d){const lines=[['model',d.model],['selected_k_calibration',d.selected_k],['cancelled',d.cancelled],['validation_start_Taipei',observationTime(d.config.validation_start*1000)],['latitude',d.config.lat],['longitude',d.config.lon],['radius_km',d.config.radius],['horizon_min',d.config.minutes],['stride_min',d.config.stride],['embargoed',d.config.embargoed],['candidates',d.config.diffusivities.join(' ')],[],['phase','model','n','MAE','RMSE','Bias','R2','own_paired','own_coverage','common_coverage','mae_skill','rmse_skill']];
+  const vals=m=>['n','mae','rmse','bias','r2'].map(k=>m[k]);for(const [phase,p] of Object.entries(d.phases)){for(const x of p.models)lines.push([phase,x.k,...vals(x.metrics),x.own_paired,x.own_coverage,p.coverage,x.mae_skill,x.rmse_skill]);lines.push([phase,'persistence_common',...vals(p.baseline),p.counts.paired||0,p.coverage,p.coverage,null,null],[phase,'persistence_all',...vals(p.all_eligible_baseline),p.counts.eligible||0,p.counts.eligible?1:null,p.coverage,null,null]);}
+  lines.push([],['phase','origin_Taipei','target_Taipei','eligible','common_pairs','K','own_paired','MAE','RMSE','Bias','R2','baseline_MAE','reason','model_reason']);for(const r of d.series)for(const m of r.models)lines.push([r.phase,observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.eligible,r.paired,m.k,m.own_paired,m.metrics.mae,m.metrics.rmse,m.metrics.bias,m.metrics.r2,r.baseline_mae,r.reason,m.reason]);return lines;
+}
+function btCSV(){if(!btResult)return;const d=btResult;const lines=d.unified_validation?btUnifiedCSV(d):d.release_validation?btReleaseCSV(d):d.environment_comparison?btEnvironmentCSV(d):d.grid_comparison?btGridCSV(d):d.comparison?btComparisonCSV(d):[['model',d.model],['latitude',d.config.lat],['longitude',d.config.lon],['radius_km',d.config.radius],['horizon_min',d.config.minutes],['stride_min',d.config.stride],['diffusivity',d.config.diffusivity],['cancelled',d.cancelled],['coverage',d.coverage],['mae_skill',d.mae_skill],['rmse_skill',d.rmse_skill],['metric_set','n','MAE','RMSE','Bias','R2'],...['model_metrics','baseline_metrics','all_eligible_baseline'].map(k=>[k,...['n','mae','rmse','bias','r2'].map(x=>d[k][x])]),[],['origin_Taipei','target_Taipei','origin_count','eligible','paired','model_MAE','baseline_MAE','model_RMSE','baseline_RMSE','reason'],...d.series.map(r=>[observationTime(r.slot*1000),observationTime(r.target_slot*1000),r.origin_count,r.eligible,r.paired,r.model_mae,r.baseline_mae,r.model_rmse,r.baseline_rmse,r.reason])];if(!d.unified_validation&&!d.release_validation&&!d.grid_comparison&&!d.environment_comparison)lines.push(...btStrataCSV(d));const csv=lines.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n');const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=d.unified_validation?'air_quality_unified_validation.csv':d.release_validation?'air_quality_release_validation.csv':d.environment_comparison?'air_quality_environment_comparison.csv':d.grid_comparison?'air_quality_grid_comparison.csv':d.comparison?'air_quality_K_comparison.csv':'air_quality_backtest.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+
+let registryGeneration=0,registryBusy=false,registryCursor=null,registrySelection='';
+async function registryRefresh(){
+ const g=++registryGeneration;try{const d=await request('/api/models');if(g!==registryGeneration||!$('registryStatus'))return;
+ const sel=$('registrySelect'),old=sel.value;sel.replaceChildren();for(const r of d.runs){const o=document.createElement('option');o.value=r.id;o.textContent=r.id.slice(0,8)+' · '+(r.selected_model||'無候選')+' · '+r.decision+(r.eligible?' · 可部署':'');sel.append(o);}if([...sel.options].some(o=>o.value===old))sel.value=old;
+ if(registrySelection!==sel.value){registrySelection=sel.value;registryCursor=null;$('registryScores').replaceChildren();$('registryDiagnostics').replaceChildren();}
+ $('registryStatus').textContent='目前部署：'+(d.active||'無（原 IDW 模型）')+'；顯示最新 100 筆驗收、30 筆部署事件。';
+ const root=$('registryResults');root.replaceChildren();const ts=v=>v==null?'—':observationTime(v*1000);
+ root.append(btTable(['紀錄','候選','驗收','可部署／原因','中心','半徑 km','預測分鐘','最終 MAE','前瞻已評／全部'],d.runs.map(r=>{const m=r.test?.models?.find(x=>x.id===r.selected_model),l=d.ledger.find(x=>x.run_id===r.id);return [r.id,r.selected_model||'—',r.decision,r.eligible?'是':r.reason,`${r.scope.lat}, ${r.scope.lon}`,r.scope.radius,r.scope.minutes,fmt(m?.metrics.mae),`${l?.scored||0}/${l?.total||0}`]})));
+ root.append(btTable(['操作時間','動作','部署','前一版本'],d.events.map(e=>[ts(e.changed),e.action,e.run_id||'無',e.previous_id||'無'])));
+ }catch(e){if(g===registryGeneration&&$('registryStatus'))$('registryStatus').textContent=e.message;}}
+async function registryAction(action){if(registryBusy||!$('registryStatus'))return;const g=registryGeneration;registryBusy=true;try{const id=$('registrySelect').value;const confirm=$('registryConfirm').checked;if(action==='weather'||action==='reliability'){
+ if(action==='reliability'&&!id)throw Error('請選擇驗收紀錄');const d=await request(action==='weather'?'/api/weather/live/status':'/api/models/reliability?id='+encodeURIComponent(id));if(g!==registryGeneration||!$('registryDiagnostics'))return;const root=$('registryDiagnostics');root.replaceChildren();const msg=document.createElement('p');
+ if(action==='weather'){msg.textContent=`氣象擷取 ${d.enabled?'啟用':'停用'}｜有效測站時點 ${d.observations}｜原始回應 ${d.payloads}｜最後成功 ${d.last_success?observationTime(d.last_success*1000):'—'}｜${d.error||''}`;root.append(msg);return;}
+ msg.textContent=`最近 28 個完整台灣日（${observationTime(d.start*1000)} 至 ${observationTime(d.end_exclusive*1000)} 不含）：${d.active_days} 個有效日，${d.scored}/${d.matured} 筆到期起算時點已評。${d.sufficient?'符合初始統計門檻':'樣本或覆蓋率不足，不產生信賴區間'}。${d.warning?'最近 7 日未優於持續性基準；建議人工審查。':d.recent_sufficient?'最近 7 日 MAE 優於基準。':'最近 7 日資料不足。'}${d.robust_worse?'三種區塊長度的 MAE 差區間均高於零。':''}不自動停用模型。`;
+ const ci=(v,p=1)=>v?v.map(x=>fmt(x*p)).join(' ～ '):'—';root.append(msg,btTable(['期間','配對','MAE 差（模型−基準）','MAE Skill (%)'],[['28 日',d.metrics.paired,fmt(d.metrics.mae_delta),d.metrics.mae_skill==null?'—':fmt(100*d.metrics.mae_skill)],['7 日',d.recent.paired,fmt(d.recent.mae_delta),d.recent.mae_skill==null?'—':fmt(100*d.recent.mae_skill)]]),btTable(['區塊日數','重抽次數','MAE 差 95% 區間','Skill (%) 95% 區間'],d.intervals.map(i=>[i.block_days,i.repeats,ci(i.delta_ci),ci(i.skill_ci,100)])));return;
+ }if(action==='score'){
+ if(!id)throw Error('請選擇驗收紀錄');const d=await btPost('/api/models/score',{id,after:registryCursor??-1});if(g!==registryGeneration||!$('registryStatus'))return;registryCursor=d.next_after;const root=$('registryScores');root.replaceChildren();const msg=document.createElement('p');msg.textContent=`本批評分 ${d.scored} 筆，等待資料 ${d.waiting} 筆。${d.next_after!=null?'可再評分下一批。':'已走完本輪；下次由最早未評分開始。'}`;root.append(msg,btTable(['已評時點','可評估','配對','共同覆蓋率','模型 MAE','基準 MAE','模型 RMSE','基準 RMSE'],[[d.summary.origins,d.summary.eligible,d.summary.paired,d.summary.coverage==null?'—':fmt(100*d.summary.coverage)+'%',fmt(d.summary.model_mae),fmt(d.summary.baseline_mae),fmt(d.summary.model_rmse),fmt(d.summary.baseline_rmse)]]),btTable(['起算','目標','實際發出','評分時間','可評估','配對','覆蓋率','模型 MAE','基準 MAE','模型 RMSE'],d.reports.map(r=>[observationTime(r.slot*1000),observationTime(r.target*1000),observationTime(r.issued*1000),r.scored?observationTime(r.scored*1000):'等待',r.score?.eligible??'—',r.score?.model.n??'—',r.score?fmt(100*r.score.coverage)+'%':'—',fmt(r.score?.model.mae),fmt(r.score?.baseline.mae),fmt(r.score?.model.rmse)])));return;
+ }if(action==='export'){if(!id)throw Error('請選擇驗收紀錄');const d=await request('/api/models/run?id='+encodeURIComponent(id));if(g!==registryGeneration||!$('registryStatus'))return;const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='model-validation-'+id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
+ if(action==='deploy'&&!id)throw Error('請選擇驗收紀錄');await btPost('/api/models/change',{action,id,confirm});if($('forecastDeployed')?.checked){clearForecast('部署設定已更新');queueForecast(0);}if(g===registryGeneration&&$('registryStatus'))await registryRefresh();
+ }catch(e){if(g===registryGeneration&&$('registryStatus'))$('registryStatus').textContent=e.message;}finally{registryBusy=false;}}
+function bindRegistry(){registryCursor=null;registrySelection='';$('modelRegistry').ontoggle=()=>{if($('modelRegistry')?.open)registryRefresh()};$('registryRefresh').onclick=registryRefresh;$('registrySelect').onchange=()=>{registryGeneration++;registryCursor=null;registrySelection=$('registrySelect').value;$('registryScores').replaceChildren();$('registryDiagnostics').replaceChildren()};for(const [id,action] of [['registryDeploy','deploy'],['registryRollback','rollback'],['registryReset','reset'],['registryScore','score'],['registryExport','export'],['registryWeather','weather'],['registryReliability','reliability']])$(id).onclick=()=>registryAction(action);}
+
+function bindBacktest(){bindRegistry();const end=Math.floor((lastStatus?.end??(Date.now()/1000-300))/300)*300-1800;$('btStart').value=dateInput(Math.max(lastStatus?.archive_floor??0,end-24*3600));$('btEnd').value=dateInput(end);for(const id of ['btStart','btEnd','btStride','btHorizon','btMode','btUnifiedGrid','btUnifiedEnvironment'])$(id).onchange=btUpdateCount;for(const el of $('btCandidates').querySelectorAll('input'))el.onchange=btUpdateCount;btUpdateCount();btScope();$('btRun').onclick=btStart;$('btCancel').onclick=async()=>{if(!btJob)return;try{await btPost('/api/backtest/cancel',{id:btJob});$('btStatus').textContent='取消中；目前時點完成後停止。'}catch(e){if($('btStatus'))$('btStatus').textContent=e.message}};$('btExport').onclick=btCSV;$('btEnvironmentTemplate').onclick=btEnvironmentTemplate;}
+function releaseBacktest(){registryGeneration++;registryCursor=null;registrySelection='';btGeneration++;btStopPolling();if(btJob)fetch('/api/backtest/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:btJob}),keepalive:true}).catch(()=>{});btJob=null;btResult=null;btBusy=false;}
+lazyPanel('backtest',bindBacktest,releaseBacktest);window.addEventListener('pagehide',releaseBacktest);
+
+// V1.9.9: suspend browser work on pagehide; restart once on BFCache restoration.
+let pageSuspended=false,pagePollInterval=null,pageWindInterval=null;
+function startPageTimers(){
+  clearInterval(pagePollInterval);clearInterval(pageWindInterval);
+  pagePollInterval=setInterval(()=>poll(),5000);
+  pageWindInterval=setInterval(()=>{if(windEnabled())queueWind()},5000);
+}
+function suspendPage(){
+  pageSuspended=true;rangeChangeGeneration++;rangeChanging=false;locationGeneration++;
+  clearInterval(pagePollInterval);clearInterval(pageWindInterval);pagePollInterval=pageWindInterval=null;
+  stopPlay();clearTimeout(sliderTimer);sliderTimer=null;queryVersion++;if(queryController)queryController.abort();queryController=null;
+  clearTimeout(fastTimer);fastTimer=null;if(fastWorker)fastWorker.terminate();fastWorker=null;fastBusy=null;
+  clearForecast();forecastWarmed.clear();if(forecastLayer){forecastLayer.clearLayers();forecastMarkers.clear();forecastLayer=null;}
+  clearWind();if(viewportFrame)cancelAnimationFrame(viewportFrame);viewportFrame=0;
+  if(trendController){trendGeneration++;trendController.abort();trendController=null;trendBusy=false;trendKey='';}
+}
+window.addEventListener('pagehide',suspendPage);
+window.addEventListener('pageshow',e=>{if(e.persisted){pageSuspended=false;startPageTimers();poll(true);}});
+$('mapForecast').onchange();locateCurrent(true);poll(true);startPageTimers();
+</script></body></html>

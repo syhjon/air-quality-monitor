@@ -12,11 +12,11 @@
 
 | 路徑 | 責任 |
 | --- | --- |
-| [app.py](app.py) | 正式本機入口，源自 RC11 並已重構。保有 HTTP、CLI、背景工作與既有公開匯入路徑。預設 SQLite 為同目錄的 `air_quality.sqlite3`。 |
-| [aq_forecast.py](aq_forecast.py) | 風向量、網格內插與 PM2.5 傳輸計算。即時預測、回測及排程共用，純計算可獨立驗證。 |
-| [aq_schedule.py](aq_schedule.py) | 區域資料擷取的時程、租約、重試與狀態轉移。 |
-| [aq_schedule_sqlite.py](aq_schedule_sqlite.py) | 區域排程查詢及寫入。領取在單一 `BEGIN IMMEDIATE` 交易內完成，寫入成功後原流程才更新記憶體狀態。 |
-| [aq_rc11_compat.sha256](aq_rc11_compat.sha256) | 已驗證等價的多檔程式組合。僅該組合沿用原 RC11 模型識別值，其他組合使用各自的雜湊。 |
+| [app.py](app.py) | 相容啟動入口。HTTP、CLI 與背景工作的組裝在 [主套件](src/air_quality_monitor/app.py)，目錄與 SQLite 路徑見[架構文件](docs/ARCHITECTURE.md)。 |
+| [aq_forecast.py](src/air_quality_monitor/aq_forecast.py) | 風向量、網格內插與 PM2.5 傳輸計算。即時預測、回測及排程共用，純計算可獨立驗證。 |
+| [aq_schedule.py](src/air_quality_monitor/aq_schedule.py) | 區域資料擷取的時程、租約、重試與狀態轉移。 |
+| [aq_schedule_sqlite.py](src/air_quality_monitor/aq_schedule_sqlite.py) | 區域排程查詢及寫入。領取在單一 `BEGIN IMMEDIATE` 交易內完成，寫入成功後原流程才更新記憶體狀態。 |
+| [aq_rc11_compat.sha256](src/air_quality_monitor/aq_rc11_compat.sha256) | 已驗證的多檔程式組合沿用原 RC11 模型識別值，其餘組合使用各自的雜湊。 |
 | [tests/](tests/) | 現行標準函式庫 `unittest` 回歸測試。 |
 | [releases/rc13/](releases/rc13/README.md) | 從交接包 RC12 建立的獨立 RC13 候選程式與操作手冊。用於重現既有備份與還原能力。 |
 | `var/rc13/backups/`、`var/rc13/restores/`、`var/rc13/evidence/` | 本機備份、隔離還原複本、驗收紀錄及原始日誌。由 Git 排除，從遠端取得程式後須向使用者取得需要的本機資料。 |

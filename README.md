@@ -15,4 +15,8 @@
 
 ## 版本與本機資料
 
+已有根目錄 SQLite 的工作區會繼續使用該資料庫。新工作區預設使用 `var/data/air_quality.sqlite3`。可用環境變數 `AIR_QUALITY_DB_PATH` 指定其他路徑。
+
+正式程式採用 [src 套件配置](docs/ARCHITECTURE.md)。使用 Python 3.12 以上版本，可透過 `python3 -m pip install -e .` 安裝，並以 `air-quality-monitor` 啟動。
+
 候選程式與操作手冊集中在 [releases/rc13/](releases/rc13/README.md)。本機的備份、還原複本與驗收資料放在 Git 排除的 `var/rc13/`。

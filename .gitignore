@@ -28,6 +28,9 @@ venv/
 # Runtime logs
 *.log
 
-# Generated artifacts
+# Local backups, restores and evidence
+/var/
+
+# Legacy artifact paths used in archived commands
 /rc13_artifacts/
 /rc13_evidence/

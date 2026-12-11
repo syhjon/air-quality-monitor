@@ -1250,7 +1250,7 @@ function fastLabel(){if(!$('fastCacheStatus'))return;let count=0;const start=win
 function fastSchedule(delay=100){clearTimeout(fastTimer);fastTimer=null;if(pageSuspended||fastDisabled||mode!=='history')return;fastTimer=setTimeout(fastPump,delay)}
 function fastPump(){
   fastTimer=null;if(pageSuspended||rangeChanging||fastDisabled||fastBusy||mode!=='history'||selected==null||!lastStatus?.hour_versions||!Number.isInteger(lastStatus.catalog_generation))return;
-  if(queryController||forecastBusy||forecastWarmBusy||btBusy){fastSchedule(250);return;}fastSync();const h=fastHour(selected);if(h!==fastAnchor){fastAnchor=h;fastBlocked.clear();}
+  if(queryController||forecastBusy||forecastHistoryController||forecastWarmBusy||btBusy){fastSchedule(250);return;}fastSync();const h=fastHour(selected);if(h!==fastAnchor){fastAnchor=h;fastBlocked.clear();}
   const wanted=fastWanted(),wantedSet=new Set(wanted);for(const old of fastHours.keys())if(!wantedSet.has(old))fastDrop(old);for(const old of fastFailures.keys())if(!wantedSet.has(old))fastFailures.delete(old);for(const old of fastBlocked)if(!wantedSet.has(old))fastBlocked.delete(old);
   const next=wanted.find(x=>!fastHours.has(x)&&!fastBlocked.has(x)&&(!fastFailures.has(x)||Date.now()-fastFailures.get(x)>30000));
   if(next===undefined){fastLabel();return;}
@@ -1299,7 +1299,12 @@ function showPendingMap(){const notice=$('mapDataNotice');notice.textContent=`�
 function choose(slot,keepFollow=false){if(windowEnd==null)return;if(queryController)queryController.abort();queryController=null;queryVersion++;selected=Math.max(windowEnd-range*3600,Math.min(windowEnd,Math.floor(slot/300)*300));follow=keepFollow;page=1;showTimeline();clearTimeout(sliderTimer);fastSync();if(mode==='history'&&fastHours.get(fastHour(selected))?.frames[String(selected)]){query();return;}clearForecast();showPendingMap();status('讀取 '+localTime(selected)+' 的本機資料…');sliderTimer=setTimeout(query,35);fastSchedule();}
 function move(steps){if(selected!=null){choose(selected+steps*300);}}
 function stopPlay(){clearInterval(playTimer);playTimer=null;$('play').textContent='播放'}
-$('timeline').oninput=()=>{stopPlay();choose(windowEnd-range*3600+Number($('timeline').value)*300)};
+$('timeline').oninput=()=>{
+  stopPlay();
+  const slider=$('timeline'),slot=windowEnd-range*3600+Number(slider.value)*300;
+  const liveEdge=windowEnd!=null&&windowEnd===lastStatus?.end&&slot===windowEnd;
+  choose(liveEdge&&lastStatus.latest!=null?lastStatus.latest:slot,liveEdge);
+};
 $('backHour').onclick=()=>{stopPlay();move(-12)};$('backStep').onclick=()=>{stopPlay();move(-1)};$('nextStep').onclick=()=>{stopPlay();move(1)};$('nextHour').onclick=()=>{stopPlay();move(12)};
 $('play').onclick=()=>{if(playTimer){stopPlay();return}if(selected==null)return;follow=false;$('play').textContent='暫停';playTimer=setInterval(()=>{if(selected>=windowEnd){stopPlay();return}move(1)},500)};
 $('follow').onclick=()=>{stopPlay();follow=true;poll(true)};
@@ -1747,7 +1752,7 @@ function fastHistoricalTarget(slot,base){
   for(let i=0;i<f.ix.length;i++){const p=block.points[f.ix[i]],hw=String(p[5]);if(!wanted.has(hw))continue;rows.push({hardware_id:hw,pm25:Number.isNaN(f.pm[i])?null:f.pm[i],flag:block.flags[f.flags[i]]});}
   return {...f.meta,raw_points:rows};
 }
-async function snapshotAt(slot){const cached=fastHistoricalTarget(slot,current);if(cached)return cached;const params=new URLSearchParams({slot:String(slot),center:activeCenter.trim(),radius:activeRadius,map_all:'1'});return request('/api/history/search?'+params);}
+async function snapshotAt(slot,signal){const cached=fastHistoricalTarget(slot,current);if(cached)return cached;const params=new URLSearchParams({slot:String(slot),center:activeCenter.trim(),radius:activeRadius,map_all:'1'});return request('/api/history/search?'+params,{signal});}
 function historicalOutcome(base,target,minutes){
   const targetRows=target.raw_points||(target.map_points||[]).map(([id,lat,lon,pm25,flag,landmark,time,position_source,hardware_id])=>({id,lat,lon,pm25,flag,hardware_id}));
   const byId=new Map(targetRows.map(r=>[rowIdentity(r),r]));const points=[];
@@ -1759,6 +1764,7 @@ function historicalOutcome(base,target,minutes){
 // V1.9.4: latest-only automatic forecast. Keep at most one HTTP forecast
 // in flight, because aborting a browser fetch does not cancel Python computation.
 let forecastLayer=null,forecastGeneration=0,forecastResult=null,forecastTimer=null,forecastBusy=false;
+let forecastHistoryController=null;
 const forecastMarkers=new Map();
 let forecastWarmTimer=null,forecastWarmBusy=false;const forecastWarmed=new Set();
 let forecastSettings={minutes:'30',diffusion:'50',assume:true,deployed:false};
@@ -1767,6 +1773,7 @@ const forecastReady=()=>!pageSuspended&&forecastEnabled()&&mode==='history'&&!!c
 function forecastMessage(message){if($('forecastStatus'))$('forecastStatus').textContent=message;}
 function clearForecast(message='等待所選時間的資料，自動試算…',keepLayer=false){
   forecastGeneration++;clearTimeout(forecastTimer);forecastTimer=null;
+  forecastHistoryController?.abort();forecastHistoryController=null;
   clearTimeout(forecastWarmTimer);forecastWarmTimer=null;
   if(!keepLayer&&forecastLayer&&sensorMap&&sensorMap.hasLayer(forecastLayer))sensorMap.removeLayer(forecastLayer);
   if(forecastResult&&sensorMap)sensorMap.closePopup();
@@ -1792,7 +1799,7 @@ function queueForecast(delay=120){
   if(!forecastReady()){forecastMessage('等待所選時間的本機 PM2.5 資料；有資料後自動更新外圈。');return;}
   const minutes=Number($('forecastMinutes').value),target=selected+minutes*60;
   if(lastStatus?.latest!=null&&target<=lastStatus.latest){const raw=fastHistoricalTarget(target,current);if(raw){applyHistoricalOutcome(current,raw,minutes);return;}}
-  if(forecastBusy){forecastMessage('等待上一筆外圈更新結束，接著只處理最新選擇。');return;}
+  if(target>(lastStatus?.latest??-Infinity)&&forecastBusy){forecastMessage('等待上一筆外圈更新結束，接著只處理最新選擇。');return;}
   forecastTimer=setTimeout(()=>{forecastTimer=null;runForecast()},delay);
 }
 function renderForecast(d){
@@ -1834,20 +1841,30 @@ function applyHistoricalOutcome(base,target,minutes){
       const pair=d.paired_count?`｜相同裝置平均 ${fmt(d.paired_observed_mean)} → ${fmt(d.paired_predicted_mean)}`:'';
       $('forecastStatus').textContent=`歷史後驗外圈 ${observationTime(d.target_slot*1000)}｜有結果 ${d.predicted_count}/${d.target_count} 台｜中心 ${c?fmt(c.observed)+' → '+fmt(c.pm25):'後續資料不足'}${pair}｜缺少對照 ${d.skipped.history_missing||0} 台。濃度單位 μg/m³；實心為起點實測、外圈為已知後續實測，這一段不再試算。`;
 }
+async function runHistoricalForecast(generation,base,targetSlot,minutes){
+  if(forecastHistoryController)return;
+  const controller=new AbortController();
+  forecastHistoryController=controller;
+  try{
+    forecastMessage('正在讀取歷史已知後續資料…');
+    const target=await snapshotAt(targetSlot,controller.signal);
+    if(generation!==forecastGeneration||!forecastReady()||current!==base)return;
+    if(!target?.available)throw Error(target?.message||'目標時間沒有可用資料');
+    applyHistoricalOutcome(base,target,minutes);
+  }catch(e){
+    if(generation===forecastGeneration&&forecastReady()&&e.name!=='AbortError')forecastMessage('無法更新外圈：'+String(e.message||e));
+  }finally{
+    if(forecastHistoryController===controller)forecastHistoryController=null;
+  }
+}
 async function runForecast(){
-  if(!forecastReady()||forecastBusy)return;
+  if(!forecastReady())return;
   const generation=forecastGeneration,slot=selected,base=current,minutes=Number($('forecastMinutes').value),targetSlot=slot+minutes*60;
+  if(targetSlot<=(lastStatus?.latest??-Infinity))return runHistoricalForecast(generation,base,targetSlot,minutes);
+  if(forecastBusy)return;
   forecastBusy=true;const inputWindVersion=windVersion(slot);
   let retryDelay=null;
   try{
-    if(lastStatus?.latest!=null&&targetSlot<=lastStatus.latest){
-      forecastMessage('正在讀取歷史已知後續資料…');
-      const target=await snapshotAt(targetSlot);
-      if(generation!==forecastGeneration||!forecastReady()||current!==base||slot!==selected)return;
-      if(!target?.available)throw Error(target?.message||'目標時間沒有可用資料');
-      applyHistoricalOutcome(base,target,minutes);
-      return;
-    }
     forecastMessage('正在本機自動試算…（暫定風場假設，未驗證）');
     const params=new URLSearchParams({slot:String(slot),center:activeCenter.trim(),radius:activeRadius,minutes:String(minutes),diffusivity:$('forecastDiffusion').value,assumption:'from_mps'});
     const d=$('forecastDeployed')?.checked?await btPost('/api/forecast/deployed',Object.fromEntries(params)):await request('/api/forecast?'+params);

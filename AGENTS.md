@@ -12,7 +12,8 @@
 
 | 路徑 | 責任 |
 | --- | --- |
-| [app.py](app.py) | 相容啟動入口。HTTP、CLI 與背景工作的組裝在 [主套件](src/air_quality_monitor/app.py)，目錄與 SQLite 路徑見[架構文件](docs/ARCHITECTURE.md)。 |
+| [app.py](app.py) | 相容啟動入口。HTTP、CLI 與背景工作的接線在 [composition.py](src/air_quality_monitor/composition.py) 及 `bootstrap/`，目錄與 SQLite 路徑見[架構文件](docs/ARCHITECTURE.md)。 |
+| `src/air_quality_monitor/domain/`、`application/`、`adapters/` | 輸入值的計算與規則、應用流程、HTTP／檔案／來源／SQLite 邊界。應用層以需要的操作介面呼叫外部資源，具體實作由組裝點提供。 |
 | [aq_forecast.py](src/air_quality_monitor/aq_forecast.py) | 風向量、網格內插與 PM2.5 傳輸計算。即時預測、回測及排程共用，純計算可獨立驗證。 |
 | [aq_schedule.py](src/air_quality_monitor/aq_schedule.py) | 區域資料擷取的時程、租約、重試與狀態轉移。 |
 | [aq_schedule_sqlite.py](src/air_quality_monitor/aq_schedule_sqlite.py) | 區域排程查詢及寫入。領取在單一 `BEGIN IMMEDIATE` 交易內完成，寫入成功後原流程才更新記憶體狀態。 |
@@ -36,14 +37,16 @@
 | 2 | 2026-12-10 核對交接基準與資料保全 | 確認當時的根目錄原始碼是 RC11，交接包基準是 RC12。P0 保全正式資料，驗證隔離備份與還原。30 天樣本的 PM2.5 有效時點覆蓋 98.51%，風標為 98.31%。該次盤點的驗收登錄、部署事件與前瞻評分均為零筆。 |
 | 3 | 2026-12-10 完成 RC13 候選 | 加入 SQLite 一致性備份、manifest／SHA-256／完整性驗證、內容定址的模型輸入快照及隔離還原。約 101 MiB 真實資料庫的 13 張表通過逐表核對，還原複本可啟動。兩種合成模型及其評分可從快照重算。 |
 | 4 | 2026-12-10 續做來源與歷史診斷 | 既有 GFS／IFS 樣本、本機 NASA GEOS-CF 單格 72 小時和 WoT PM 回應通過解碼。WoT 網格代理兩次回傳 HTTP 200 空內容。60 分鐘 persistence 回溯為 40,324 組配對、MAE 1.6770 µg/m³，使用事後封存觀測。 |
-| 5 | 2026-12-11 建立本機 Git | 本機 `main` 有初始提交 `ec4fbb0`，`origin` 指向 `https://github.com/syhjon/air-quality-monitor.git`。先前首次推送受認證阻擋，尚無成功推送及遠端檔案的驗證紀錄。若需發布，先重查工作樹與遠端狀態。 |
+| 5 | 2026-12-11 建立本機 Git | 本機 `main` 有初始提交 `ec4fbb0`，`origin` 指向 `https://github.com/syhjon/air-quality-monitor.git`。首次推送受認證阻擋，套件整理後確認遠端 `main` 收到 `cb9f66a`。 |
 | 6 | 2026-12-11 重構根目錄 RC11 | 萃取預測計算與排程規則／SQLite 邊界。6 項契約測試、9,216 組排程比對、原生 RC11 啟動及 Chrome 合成地圖回歸通過。相容版本識別保留。 |
 | 7 | 2026-12-11 整理版本、資料目錄及快速開始 | RC13 程式移至 `releases/rc13/`，本機證據、備份及還原複本歸入 `var/rc13/`。原始證據及其歷史路徑保留。搬移清冊的 225 筆雜湊通過，根目錄 README 已把啟動和操作放在首節。 |
+| 8 | 2026-12-11 採用 `src/` 套件並分離地圖檔 | `cb9f66a` 加入 `pyproject.toml`、GitHub Actions、架構文件及套件版的工作區相容入口。 |
+| 9 | 2026-12-11 依領域、應用與轉接層拆分 RC11 | 啟動組裝點注入來源、SQLite 操作與模型流程，維持同一伺服器及既有版本判定。測試、原始日誌及 SHA-256 保存在 `var/refactor/layered-rc11/`。 |
 
 ## 尚未完成及執行順序
 
 1. **P0　維持可復原基準。** 先讀取 `git status --short --branch`、[README.md](README.md) 及對應的驗收報告。確認目前是根目錄 RC11 或隔離 RC13，核對手上資料和程式版本。使用隔離 SQLite 複本重跑相關基準，先處理會阻礙正確驗證的差異。
-2. **P1　補足多檔復原及正式升版。** RC13 獨立候選目前能封存同版單檔程式。若要用它封存現行多檔應用，須先驗證入口、三個模組與相容性檔完整保存，並從新目錄獨立啟動。現有備份與還原位於同一顆磁碟，跨磁碟備份與還原演練尚未驗證。正式入口升至 RC13 前須取得使用者授權，逐一核對 RC11 重構、RC12 行為差異及回退方式。
+2. **P1　補足多檔復原及正式升版。** RC13 獨立候選目前能封存同版單檔程式。現行多檔應用須驗證根入口、完整套件、地圖檔、套件設定及相容性檔都可還原，並從新目錄獨立啟動。現有備份與還原位於同一顆磁碟，跨磁碟備份與還原演練尚未驗證。正式入口升至 RC13 前須取得使用者授權，逐一核對 RC11 重構、RC12 行為差異及回退方式。
 3. **P2.1　補齊真實來源及可用時間。** 優先重用原始來源檔案、回應及收件紀錄。釐清 WoT 網格空回應、風向及量綱，確認歷史觀測與 `fetched` 的語意、資料實際可用時點及裝置目錄版本。確認 CAMS 的使用條件及精確請求、CWA 存取授權，完成已核准的小區域實測，再評估啟用自動擷取。
 4. **P2.2　取得公平的真實模型證據。** 先建立同區域、同有效時點、符合預報提前量的共同樣本。用資料當時的實際可用時點切分，鎖定互不重疊的校準與最終保留期。依序完成 RC7 偏差／權重、RC9 混合回測、RC10 重算與前瞻評分，以共同樣本公平比較 persistence、IDW 與候選，使用既有驗收門檻。目前真實端到端驗收因樣本和前瞻紀錄不足而 **BLOCKED**。
 5. **P2.3　完成長時間運作與發布驗收。** 在來源與安全條件達成後，依 24 小時 → 7 天 → 30 天作真實連續測試，量測來源覆蓋、WAL、磁碟、記憶體、API 與地圖效能。真實長測仍為 **NOT RUN**。候選部署與 Stable 發布須在相應驗收通過後由使用者核准。
@@ -64,13 +67,14 @@ python3 -B -m unittest discover -s tests -v
 git diff --check
 ```
 
-本機證據存在時，可重驗 RC13 和搬移清冊。
+本機證據存在時，可執行現行分層回歸比對及獨立 RC13 候選驗證。分層回歸使用本機臨時連接埠和隔離的資料庫。
 
 ```bash
-python3 -B var/rc13/evidence/refactor_compare.py
+python3 -B var/refactor/layered-rc11/reproduce.py
 python3 -B var/rc13/evidence/rc13/test_preservation.py
-shasum -a 256 -c var/rc13/evidence/SHA256SUMS.relocated.txt
 ```
+
+歷史清冊按原始驗收版本核對。新版工作樹的檔案位置及雜湊以該批的清冊為準。
 
 ## 歷史證據
 

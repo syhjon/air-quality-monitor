@@ -16,6 +16,14 @@ from unittest.mock import patch
 import app
 import aq_forecast
 import aq_schedule
+from src.air_quality_monitor import devserver
+
+
+def stage_package_sources(source, destination):
+    for name in ('app.py', *app.APP_MODULES):
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source.parent / name, target)
 
 
 class ForecastContracts(unittest.TestCase):
@@ -43,12 +51,11 @@ class ForecastContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             files = ('app.py', *app.APP_MODULES)
-            for name in files:
-                shutil.copyfile(source.with_name(name), root / name)
+            stage_package_sources(source, root)
             build = sha256(b''.join(sha256((root / name).read_bytes()).digest() for name in files))
             (root / 'aq_rc11_compat.sha256').write_text(build.hexdigest() + '\n')
             self.assertEqual(app._model_code_sha(root / source.name), previous)
-            model = root / 'aq_forecast.py'
+            model = root / 'application' / 'forecast.py'
             model.write_bytes(model.read_bytes() + b'\n')
             self.assertNotEqual(app._model_code_sha(root / source.name), previous)
 
@@ -58,9 +65,8 @@ class DevelopmentReloadContracts(unittest.TestCase):
         source = Path(app.__file__).resolve()
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for name in ('app.py', *app.APP_MODULES):
-                shutil.copyfile(source.with_name(name), root / name)
-            module = root / 'aq_forecast.py'
+            stage_package_sources(source, root)
+            module = root / 'application' / 'forecast.py'
             original = module.read_bytes()
             ticks = 0
 
@@ -79,7 +85,7 @@ class DevelopmentReloadContracts(unittest.TestCase):
                              forecast_auto=False)
             messages = io.StringIO()
             with ExitStack() as contexts:
-                contexts.enter_context(patch.object(app, '__file__', str(root / source.name)))
+                contexts.enter_context(patch.object(devserver, 'SOURCE', root / source.name))
                 contexts.enter_context(patch.object(app.time, 'monotonic', side_effect=lambda: ticks * .3))
                 contexts.enter_context(patch.object(app.time, 'sleep', side_effect=tick))
                 start = contexts.enter_context(patch.object(app.subprocess, 'Popen'))

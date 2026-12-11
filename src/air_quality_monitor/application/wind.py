@@ -86,9 +86,12 @@ class WindObservations:
                         catalog_due=time.time()+300
                         with WIND_LOCK: WIND_STATUS.update(phase='retry',error='風標清單：'+str(exc))
                         print(f'[Wind] 測站清單失敗：{exc}',flush=True)
-                        stop.wait(300 if isinstance(exc,HTTPError) and exc.code in (401,403,429) else 15)
-                        continue
-                    if stop.wait(3): return
+                        # Hour samples can be archived before positions are available.
+                        if isinstance(exc, HTTPError) and exc.code in (401,403,429):
+                            stop.wait(300)
+                            continue
+                    else:
+                        if stop.wait(3): return
                 job=self.choose_wind_job(time.time())
                 if job is None:
                     with WIND_LOCK: WIND_STATUS.update(phase='idle',working_hour=None)

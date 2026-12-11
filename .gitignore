@@ -1,0 +1,33 @@
+
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# SQLite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+
+# Runtime logs
+*.log
+
+# Generated artifacts
+/rc13_artifacts/
+/rc13_evidence/

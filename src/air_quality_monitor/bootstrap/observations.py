@@ -38,6 +38,7 @@ fetch_wind_hour = wind_observations.fetch_wind_hour
 choose_wind_job = wind_observations.choose_wind_job
 wind_worker = wind_observations.wind_worker
 wind_snapshot = wind_observations.wind_snapshot
+wind_timeline = wind_observations.wind_timeline
 
 history_status_inputs = history_queries.HistoryStatusInputs(
     history.coverage, archive.catalog_fetched, wind_archive.versions,

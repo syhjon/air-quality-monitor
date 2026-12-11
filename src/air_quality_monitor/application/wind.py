@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 
 from ..domain.observations import parse_catalog, parse_wind_hour
 from ..domain.time_slots import (
+    HOUR,
     STEP,
     WIND_STEP,
     expected_slot,
@@ -25,6 +26,7 @@ class WindArchive(Protocol):
     def job_inputs(self, endhour: int) -> tuple[int, dict, dict]: ...
     def catalog_fetched(self) -> int | None: ...
     def read_snapshot(self, hour: int) -> tuple: ...
+    def read_snapshots(self, start: int, end: int) -> tuple: ...
     def retry(self, hour: int, message: str, now: float) -> None: ...
 
 
@@ -113,15 +115,35 @@ class WindObservations:
 
     def wind_snapshot(self, slot):
         if slot%STEP or slot>expected_slot(): raise ValueError('無效風標查詢時間。')
-        hour=hour_of(slot); index=(slot-hour)//WIND_STEP; observed=hour+index*WIND_STEP
+        hour=hour_of(slot)
         row, catalog, counts, retry, catalog_fetched = self.archive.read_snapshot(hour)
+        index = (slot-hour)//WIND_STEP
+        samples = json.loads(gzip.decompress(row[0])) if row and row[2] & (1 << index) else {}
+        return self._snapshot(slot, row, samples, catalog, counts, retry, catalog_fetched)
+
+    def wind_timeline(self, start, end):
+        latest = expected_slot()
+        if start % HOUR or end % HOUR or not 0 <= end-start < 12*HOUR or end > hour_of(latest):
+            raise ValueError('無效風標預載範圍。')
+        rows, catalog, counts, retry, catalog_fetched = self.archive.read_snapshots(start, end)
+        hours = {}
+        for hour, row in rows.items():
+            samples = json.loads(gzip.decompress(row[0]))
+            hours[hour] = {'mask': row[2], 'frames': [
+                self._snapshot(slot, row, samples, catalog, counts, retry, catalog_fetched)
+                for slot in range(hour, min(hour+HOUR-1, latest)+1, WIND_STEP)
+            ]}
+        return {'hours': hours}
+
+    @staticmethod
+    def _snapshot(slot, row, samples, catalog, counts, retry, catalog_fetched):
+        hour=hour_of(slot); index=(slot-hour)//WIND_STEP; observed=hour+index*WIND_STEP
         with WIND_LOCK: status=dict(WIND_STATUS)
         result={'slot':slot,'wind_slot':observed,'offset_seconds':slot-observed,'fetched':row[1] if row else None,
                 'available':False,'points':[],'missing_position':0,'catalog_count':len(catalog),
                 'stored_hours':counts[0],'sealed_hours':counts[1],'retry_hours':retry,'status':status,
                 'catalog_fetched':catalog_fetched[0] if catalog_fetched else None}
         if not row or not row[2]&(1<<index): return result
-        samples=json.loads(gzip.decompress(row[0]))
         for ident,values in samples.items():
             v=values[index]
             if v is None: continue

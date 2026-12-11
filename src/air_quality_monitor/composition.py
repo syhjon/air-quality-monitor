@@ -19,6 +19,7 @@ Handler = http.bind_handler(http.HttpOperations(
     model_run=models.model_run,
     local_forecast=models.local_forecast,
     wind_snapshot=observations.wind_snapshot,
+    wind_timeline=observations.wind_timeline,
     history_city_landmarks=history_queries.history_city_landmarks,
     history_raw_cache_hour=observations.history_raw_cache_hour,
     history_cache_hour=observations.history_cache_hour,

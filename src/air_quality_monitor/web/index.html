@@ -1614,14 +1614,19 @@ lazyPanel('device',bindDevice);
 lazyPanel('trend',bindTrend,releaseTrend);
 lazyPanel('capture',()=>{renderCapture();status(lastMessage.message,lastMessage.error);lazyPanel('backup',bindBackup)});
 
-// V1.7: optional independent wind overlay. Only the selected 10-minute snapshot is fetched locally.
+// Wind frames are independent of the PM2.5 search and share its selected time.
 let windLayer=null,windController=null,windGeneration=0,windTimer=null,windData=null,windKey='',windRequestSlot=null;
+let windWarmController=null,windWarmRetryAt=0;
 const windFrames=new Map(),windMarkers=new Map();
 function windVersion(slot){const v=lastStatus?.wind_hour_versions?.[String(fastHour(slot))];return v?JSON.stringify([v,lastStatus.wind_catalog_version]):null;}
 function trimWindFrames(){const start=windowEnd==null?Infinity:windowEnd-range*3600;for(const [t] of windFrames)if(mode!=='history'||t<start-300||t>windowEnd)windFrames.delete(t);while(windFrames.size>433)windFrames.delete(windFrames.keys().next().value);}
 const windEnabled=()=> $('mapWind').checked&&mode==='history';
+function cancelWindRequest(){
+  if(windTimer!==null)cancelAnimationFrame(windTimer);
+  windTimer=null;windGeneration++;windController?.abort();windController=null;windRequestSlot=null;
+}
 function clearWind(message='風標圖層已關閉。'){
-  windGeneration++;clearTimeout(windTimer);if(windController)windController.abort();windController=null;windRequestSlot=null;windData=null;windKey='';
+  cancelWindRequest();windWarmController?.abort();windWarmController=null;windWarmRetryAt=0;windData=null;windKey='';
   if(windLayer){windLayer.clearLayers();if(sensorMap)sensorMap.removeLayer(windLayer);windLayer=null;}windMarkers.clear();windFrames.clear();
   $('windStatus').textContent=message;$('windStatus').hidden=!$('mapWind').checked;
 }
@@ -1632,7 +1637,7 @@ function windPopup(p,d){
   return root;
 }
 function renderWind(d){
-  if(!windEnabled()||d.slot!==selected||current?.slot!==selected||!initSensorMap()||windData!==d)return;
+  if(!windEnabled()||d.slot!==selected||!initSensorMap()||windData!==d)return;
   if(!windLayer)windLayer=L.layerGroup().addTo(sensorMap);
   const bounds=sensorMap.getBounds().pad(.15),used=new Set();
   for(const p of d.available?d.points:[]){
@@ -1652,36 +1657,86 @@ function describeWind(d,cached=false){
     if(d.available&&mapPayload?.center&&mapValidPosition(mapPayload.center)&&sensorMap){const c=mapPayload.center;let best=null,dist=Infinity;for(const p of d.points){const m=sensorMap.distance([c.lat,c.lon],[p.lat,p.lon]);if(m<dist){best=p;dist=m}}if(best)nearest=`｜最近風標 ${best.name}（${(dist/1000).toFixed(1)} km） ${best.speed.toFixed(1)}，${best.calm?'靜風':best.direction==null?'方向缺漏':best.direction+'° 來向'}`;}
     $('windStatus').textContent=`風標 ${observationTime(d.wind_slot*1000)}｜${d.available?d.points.length+' 站':'此刻尚無可定位風標'}${d.offset_seconds?'｜較 PM2.5 早 5 分鐘':''}${nearest}｜箭頭暫按來向反轉，速度暫按 m/s｜本機 ${d.stored_hours} 小時（完整刻度 ${d.sealed_hours}），待重試 ${d.retry_hours}${d.missing_position?'｜缺座標 '+d.missing_position+' 站':''}${d.status.error?'｜'+d.status.error:''}${cached?'｜版本快取':''}`;
 }
-async function refreshWind(){
-  if(pageSuspended||!windEnabled()||selected==null||current?.slot!==selected)return;
-  const slot=selected;
-  if(windController&&windRequestSlot===slot)return;
-  if(windController)windController.abort();
-  const generation=++windGeneration,ctrl=new AbortController(),inputVersion=windVersion(slot);windController=ctrl;windRequestSlot=slot;
+const windSlot=slot=>Math.floor(slot/600)*600;
+function cachedWind(slot){
+  const version=windVersion(slot),frame=windFrames.get(windSlot(slot));
+  return version&&frame?.version===version?frame.data:null;
+}
+function rememberWind(d,mask){
+  const v=lastStatus?.wind_hour_versions?.[String(fastHour(d.wind_slot))];
+  if(!v||v[0]!==d.fetched||(mask!==undefined&&v[1]!==mask)||lastStatus.wind_catalog_version!==d.catalog_fetched)return false;
+  windFrames.delete(d.wind_slot);
+  windFrames.set(d.wind_slot,{data:d,version:windVersion(d.wind_slot)});
+  return true;
+}
+function displayWind(frame,cached=false){
+  const d={...frame,slot:selected,offset_seconds:selected-frame.wind_slot};
+  const key=[d.slot,d.fetched,d.catalog_count,d.catalog_fetched,d.available].join('|');
+  if(key!==windKey||!windLayer||!sensorMap?.hasLayer(windLayer)){
+    const revised=windData?.slot===selected&&windKey!==key;
+    windKey=key;windData=d;renderWind(d);
+    if(revised&&forecastEnabled()&&selected+Number($('forecastMinutes')?.value)*60>(lastStatus?.latest??-Infinity)){
+      clearForecast('風標資料更新，將自動重新試算…');queueForecast();
+    }
+  }
   $('windStatus').hidden=false;
+  describeWind(d,cached);
+}
+async function refreshWind(){
+  windTimer=null;
+  if(pageSuspended||!windEnabled()||selected==null)return;
+  const slot=windSlot(selected);
+  const generation=++windGeneration,ctrl=new AbortController();windController=ctrl;windRequestSlot=slot;
   try{
     const d=await request('/api/wind/snapshot?slot='+encodeURIComponent(slot),{signal:ctrl.signal});
-    if(generation===windGeneration&&slot===selected){const k=d.wind_slot;windFrames.delete(k);const v=lastStatus?.wind_hour_versions?.[String(fastHour(slot))];const version=v&&v[0]===d.fetched&&lastStatus.wind_catalog_version===d.catalog_fetched?windVersion(slot):null;windFrames.set(k,{data:d,at:Date.now(),version});trimWindFrames();}
-    if(generation!==windGeneration||!windEnabled()||slot!==selected)return;
-    if(inputVersion!==windVersion(slot)){windTimer=setTimeout(refreshWind,120);return;}
-    const key=[d.slot,d.fetched,d.catalog_count,d.catalog_fetched,d.available].join('|');
-    if(key!==windKey||!windLayer||!sensorMap?.hasLayer(windLayer)){const revised=windData?.slot===slot&&windKey!==key;windKey=key;windData=d;renderWind(d);if(revised&&forecastEnabled()&&selected+Number($('forecastMinutes')?.value)*60>(lastStatus?.latest??-Infinity)){clearForecast('風標資料更新，將自動重新試算…');queueForecast();}}
-    describeWind(d);
-  }catch(e){if(e.name!=='AbortError'&&generation===windGeneration){if(windLayer)windLayer.clearLayers();windKey='';windData=null;$('windStatus').textContent='風標讀取失敗：'+e.message;}}
+    if(generation!==windGeneration||!windEnabled()||slot!==windSlot(selected)||d.wind_slot!==slot)return;
+    rememberWind(d);trimWindFrames();displayWind(d);
+  }catch(e){if(e.name!=='AbortError'&&generation===windGeneration)$('windStatus').textContent='風標讀取失敗：'+e.message;}
   finally{if(generation===windGeneration){windController=null;windRequestSlot=null;}}
+}
+async function warmWind(){
+  if(windWarmController||rangeChanging||windowEnd==null||Date.now()<windWarmRetryAt)return;
+  const anchor=fastHour(selected),start=windowEnd-range*3600;
+  const wanted=Object.keys(lastStatus?.wind_hour_versions||{}).map(Number)
+    .filter(h=>h>=fastHour(start)&&h<=fastHour(windowEnd))
+    .sort((a,b)=>Math.abs(a-anchor)-Math.abs(b-anchor)||b-a)
+    .slice(0,range<=72?range+1:25);
+  const lastFrame=h=>Math.min(h+3000,windSlot(windowEnd));
+  const missing=wanted.filter(h=>!cachedWind(lastFrame(h)));
+  if(!missing.length)return;
+  const nearest=missing[0];
+  const batch=missing.filter(h=>Math.abs(h-nearest)<12*3600).slice(0,12);
+  const first=Math.min(...batch),last=Math.min(Math.max(...batch),first+11*3600);
+  const ctrl=new AbortController();windWarmController=ctrl;
+  let accepted=false;
+  try{
+    const d=await request('/api/wind/timeline?'+new URLSearchParams({start:first,end:last}),{signal:ctrl.signal});
+    if(windWarmController!==ctrl)return;
+    for(const {mask,frames} of Object.values(d.hours))for(const frame of frames)accepted=rememberWind(frame,mask)||accepted;
+    trimWindFrames();
+  }catch(e){if(e.name==='AbortError')return;}
+  finally{if(windWarmController===ctrl)windWarmController=null;}
+  if(!cachedWind(lastFrame(nearest)))windWarmRetryAt=Date.now()+5000;
+  if(accepted)queueWind();
 }
 function queueWind(){
   if(pageSuspended)return;if(!windEnabled()){if(windLayer||windController||windData)clearWind(mode==='history'?'風標圖層已關閉。':'舊版即時資料沒有共同歷史時間，風標暫停顯示。');return;}
-  if(selected==null)return;trimWindFrames();clearTimeout(windTimer);
-  if(current?.slot!==selected){if(windController){windGeneration++;windController.abort();windController=null;windRequestSlot=null;}if(windLayer&&sensorMap?.hasLayer(windLayer))sensorMap.removeLayer(windLayer);windData=null;windKey='';$('windStatus').hidden=false;$('windStatus').textContent='等待同時點的 PM2.5 資料…';return;}
-  const slot=selected,k=Math.floor(slot/600)*600,w=windFrames.get(k),version=windVersion(slot);
-  if(w&&version&&w.version===version){
-    if(windController&&windRequestSlot!==slot){windGeneration++;windController.abort();windController=null;windRequestSlot=null;}
-    if(windData?.slot!==slot||windData.fetched!==w.data.fetched||windData.catalog_fetched!==w.data.catalog_fetched){const d={...w.data,slot,offset_seconds:slot-w.data.wind_slot};windData=d;windKey=[d.slot,d.fetched,d.catalog_count,d.catalog_fetched,d.available].join('|');renderWind(d);$('windStatus').hidden=false;describeWind(d,true);}
-    return;
+  if(selected==null)return;
+  const k=windSlot(selected),frame=cachedWind(k);
+  if(frame){
+    if(windController||windTimer!==null)cancelWindRequest();
+    displayWind(frame,true);
+  }else{
+    if(windData&&windData.wind_slot!==k){
+      if(windLayer&&sensorMap?.hasLayer(windLayer))sensorMap.removeLayer(windLayer);
+      windData=null;windKey='';
+    }
+    if(windData&&windData.slot!==selected)displayWind(windData);
+    if(!windData){$('windStatus').hidden=false;$('windStatus').textContent='讀取選取時間的本機風標…';}
+    if(windController&&windRequestSlot!==k)cancelWindRequest();
+    if(!windController&&windTimer===null)windTimer=requestAnimationFrame(refreshWind);
   }
-  if(windData?.slot!==slot||w&&version&&w.version!==version){if(windLayer&&sensorMap?.hasLayer(windLayer))sensorMap.removeLayer(windLayer);windData=null;windKey='';$('windStatus').hidden=false;$('windStatus').textContent='讀取選取時間的本機風標…';}
-  windTimer=setTimeout(refreshWind,120);
+  warmWind();
 }
 $('mapWind').onchange=()=>{if(!$('mapWind').checked)clearWind();else if(mode!=='history')clearWind('請切換至全臺 WoT 歷史來源。');else queueWind()};
 

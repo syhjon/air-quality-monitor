@@ -45,6 +45,7 @@ class HttpOperations:
     ensure_range: Callable[[int], JsonObject]
     load: Callable[[object, str], JsonObject]
     fetch_official: Callable[[], JsonObject]
+    wind_timeline: Callable[[int, int], JsonObject] | None = None
 
 
 def bind_handler(operations: HttpOperations) -> type[BaseHTTPRequestHandler]:
@@ -116,6 +117,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply_json(200,self.operations.wind_snapshot(int(q['slot'][0])))
             except (KeyError,ValueError,sqlite3.Error) as exc:
                 self.reply_json(400,{'error':str(exc)})
+        elif url.path == '/api/wind/timeline' and self.operations.wind_timeline is not None:
+            try:
+                q = parse_qs(url.query)
+                data = self.operations.wind_timeline(int(q['start'][0]), int(q['end'][0]))
+                raw = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+                if 'gzip' in self.headers.get('Accept-Encoding', ''):
+                    self.reply(200, gzip.compress(raw, compresslevel=1), 'application/json; charset=utf-8', 'gzip')
+                else:
+                    self.reply(200, raw, 'application/json; charset=utf-8')
+            except (KeyError, ValueError, sqlite3.Error) as exc:
+                self.reply_json(400, {'error': str(exc)})
         elif url.path == '/assets/history-cache-worker.js':
             self.reply(200,HISTORY_CACHE_WORKER.encode('utf-8'),'text/javascript; charset=utf-8')
         elif url.path == '/api/history/city-landmarks':

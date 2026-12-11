@@ -71,13 +71,19 @@ class WindArchive:
         return row[0] if row else None
 
     def read_snapshot(self, hour):
+        rows, catalog, counts, retry, catalog_fetched = self.read_snapshots(hour, hour)
+        return rows.get(hour), catalog, counts, retry, catalog_fetched
+
+    def read_snapshots(self, start, end):
         with closing(self.connect()) as conn:
-            row=conn.execute('SELECT samples,fetched,mask FROM wind_hours WHERE hour=?',(hour,)).fetchone()
+            conn.execute('BEGIN')
+            rows = {h: (samples, fetched, mask) for h, samples, fetched, mask in conn.execute(
+                'SELECT hour,samples,fetched,mask FROM wind_hours WHERE hour BETWEEN ? AND ?', (start, end))}
             catalog={i:json.loads(r) for i,r in conn.execute('SELECT id,data FROM wind_catalog')}
             counts=conn.execute('SELECT COUNT(*),COALESCE(SUM(sealed),0) FROM wind_hours').fetchone()
             retry=conn.execute('SELECT COUNT(*) FROM wind_retry').fetchone()[0]
             catalog_fetched=conn.execute("SELECT value FROM wind_settings WHERE key='catalog_fetched'").fetchone()
-        return row, catalog, counts, retry, catalog_fetched
+        return rows, catalog, counts, retry, catalog_fetched
 
     def retry(self, hour, message, now):
         with closing(self.connect()) as conn, conn:

@@ -13,7 +13,9 @@ try { const t=localStorage.getItem('air-quality-theme'); if(t==='light'||t==='da
 :root{color-scheme:dark;--bg:#10151d;--fg:#e5edf5;--muted:#a7b6c7;--panel:#1a222e;--border:#354354;--input:#121a24;--head:#253447;--rule:#394657;--accent:#8acaf4;--button:#175b85;--button-text:#fff;--error:#ff9999;--neutral-row:#1b2531;--neutral-ink:#b4c1d0;--neutral-stripe:#8594a6}
 :root[data-theme="light"]{color-scheme:light;--bg:#f3f6fa;--fg:#172638;--muted:#536578;--panel:#fff;--border:#d9e2eb;--input:#fff;--head:#e9f0f6;--rule:#d7e0e8;--accent:#175b85;--button:#175b85;--button-text:#fff;--error:#a52727;--neutral-row:#f1f4f7;--neutral-ink:#48596b;--neutral-stripe:#738398}
 body{background:var(--bg);color:var(--fg)}.sub,small,.muted,.metric span{color:var(--muted)}.panel,.metric{background:var(--panel);border-color:var(--border)}input,button,select{background:var(--input);border-color:var(--border);color:var(--fg)}button,button.selected{background:var(--button);border-color:var(--button);color:var(--button-text)}button.secondary:not(.selected){background:var(--input);color:var(--accent);border-color:var(--border)}button:focus-visible,input:focus-visible,select:focus-visible,th:focus-visible{outline:2px solid var(--accent);outline-offset:2px}a{color:var(--accent)}#status.error,#autoStatus.error{color:var(--error)}.tablewrap{border-color:var(--border)}th,td{border-bottom-color:var(--rule)}th,th:first-child{background:var(--head)}#timeline{accent-color:var(--accent)!important}header .heading-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}#themeToggle{white-space:nowrap}details summary{cursor:pointer}
-.pm-legend{display:flex;flex-wrap:wrap;gap:6px 10px;margin:10px 0 4px}.pm-band{display:inline-flex;gap:6px;align-items:center;background:var(--row-bg);color:var(--row-ink);padding:4px 9px;border-radius:5px;border-left:4px solid var(--row-stripe);font-size:13px;font-weight:600;white-space:nowrap}
+.pm-legend{display:flex;flex-direction:column;gap:4px;margin:10px 0 4px}.pm-band{display:inline-flex;gap:6px;align-items:center;background:var(--row-bg);color:var(--row-ink);padding:4px 9px;border-radius:5px;border-left:4px solid var(--row-stripe);font-size:13px;font-weight:600;white-space:nowrap}
+.pm-gradient{height:12px;border:1px solid var(--neutral-stripe);border-radius:3px}.pm-gradient-ticks{display:flex;justify-content:space-between;gap:3px;font-size:11px;font-variant-numeric:tabular-nums}
+tbody tr[data-pm-band]{--row-bg:var(--neutral-row);--row-ink:var(--neutral-ink)}
 [data-pm-band="good"]{--row-bg:#173d33;--row-ink:#a7f3d0;--row-stripe:#18a874}
 [data-pm-band="moderate"]{--row-bg:#403817;--row-ink:#ffe58a;--row-stripe:#f5d442}
 [data-pm-band="orange"]{--row-bg:#4b2d19;--row-ink:#ffd0a2;--row-stripe:#f69a3b}
@@ -1148,7 +1150,28 @@ function pmBand(value,flag){
   const tenths=Math.round((value+Number.EPSILON*Math.max(1,value))*10);
   return PM_BANDS.find(b=>tenths<=b.max)||PM_BANDS[PM_BANDS.length-1];
 }
-function fillLegend(target){for(const band of [...PM_BANDS,PM_MISSING]){const item=document.createElement('span');item.className='pm-band';item.dataset.pmBand=band.id;item.textContent=band.range+' '+band.label;target.append(item)}}
+const PM_GRADIENT=[
+  [0,[33,255,22]],[12.5,[255,247,59]],[30.5,[255,144,18]],
+  [50.5,[255,12,8]],[125.5,[130,12,112]],[225.5,[119,59,28]],[325.5,[76,39,12]]
+];
+const pmRGB=channels=>'rgb('+channels.join(',')+')';
+function pmColor(value,flag){
+  if(flag||!Number.isFinite(value)||value<0)return '#8594a6';
+  const last=PM_GRADIENT.at(-1);
+  if(value>=last[0])return pmRGB(last[1]);
+  const next=PM_GRADIENT.findIndex(([stop])=>value<stop);
+  const [low,a]=PM_GRADIENT[next-1],[high,b]=PM_GRADIENT[next];
+  const mix=(value-low)/(high-low);
+  return pmRGB(a.map((channel,i)=>Math.round(channel+(b[i]-channel)*mix)));
+}
+function fillLegend(target){
+  const strip=document.createElement('div');strip.className='pm-gradient';strip.setAttribute('aria-hidden','true');
+  strip.style.background='linear-gradient(to right,'+PM_GRADIENT.map(([,rgb])=>pmRGB(rgb)).join(',')+')';
+  const ticks=document.createElement('div');ticks.className='pm-gradient-ticks';
+  for(const [value] of PM_GRADIENT){const tick=document.createElement('span');tick.textContent=value;ticks.append(tick);}
+  const missing=document.createElement('span');missing.className='pm-band';missing.dataset.pmBand='missing';missing.textContent=PM_MISSING.range;
+  target.replaceChildren(strip,ticks,missing);
+}
 fillLegend($('mapLegend'));
 const cols=[['id','裝置 ID'],['landmark','地點'],['distance_m','距離 (m)'],['pm25','PM2.5 (μg/m³)'],['lat','緯度'],['lon','經度'],['time','觀測時間']];
 let current=null,sortKey='distance_m',asc=true,page=1,pageSize=50,range=72,windowEnd=null,selected=null,follow=true,mode='history',queryVersion=0,queryController=null,seenRevision=-1,seenCity=-1,seenSlot=null,pollRunning=false,sliderTimer=null,playTimer=null;
@@ -1222,7 +1245,7 @@ function renderSpatial(){
 }
 function clearResult(message){clearForecast();if(forecastLayer){forecastLayer.clearLayers();forecastMarkers.clear();forecastLayer=null;}current=null;spatialMessage=message;if(mode==='history')queueWind();btScope();clearSensorMap(message);const notice=$('mapDataNotice');notice.textContent=message;notice.hidden=false;renderSpatial();drawRows()}
 function render(data){current=data;$('mapDataNotice').hidden=true;btScope();safeMapUpdate(data);renderSpatial();acceptTrendAnchor(data);drawRows();if(mode==='history')queueWind()}
-function drawRows(){if(!$('devicePanel').open||!$('body'))return;const data=current;if(data){$('summary').textContent=`${data.count.toLocaleString()} 台裝置，${data.valid_pm_count.toLocaleString()} 台有有效候選 PM2.5。`+(mode==='history'?` 此時間點原始區塊 ${data.source_devices.toLocaleString()} 台，${data.unmapped.toLocaleString()} 筆無可用座標，未納入空間查詢。`:'')+' 點擊表頭排序。'}else{$('summary').textContent=spatialMessage}const rows=current?[...current.rows]:[];rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];if(x==null)return y==null?a.id.localeCompare(b.id):1;if(y==null)return -1;const cmp=typeof x==='number'?x-y:String(x).localeCompare(String(y),'zh-Hant');return (asc?cmp:-cmp)||a.id.localeCompare(b.id)});const pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(Math.max(page,1),pages);const offset=(page-1)*pageSize;const frag=document.createDocumentFragment();for(const r of rows.slice(offset,offset+pageSize)){const tr=document.createElement('tr');const band=pmBand(r.pm25,r.flag);tr.dataset.pmBand=band.id;if(r.id===current.center.id)tr.className='center';for(const [key] of cols){const td=document.createElement('td');const value=r[key];td.textContent=value==null?'—':key==='distance_m'?fmt(value,0):key==='pm25'?fmt(value):key==='time'?observationTime(value):String(value);if(typeof value==='number')td.className='num';if(key==='id'){const link=document.createElement('button');link.type='button';link.className='map-device';link.textContent=String(value);link.title='在空污地圖定位此裝置';link.onclick=()=>focusMapRow(r);td.replaceChildren(link)}if(key==='landmark'){const label=String(value||'').trim();td.textContent='';if(label){td.textContent=label;td.title=r.landmark_source||(mode==='city'?'臺中市官方清單地點':'WoT 裝置清單（非歷史地址）')}else{const link=document.createElement('a');link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.lat+','+r.lon);link.target='_blank';link.rel='noopener noreferrer';link.textContent='未提供地點 · 查看地圖';td.append(link);td.title='官方清單缺少地點；依此列座標開啟 Google Maps'}}if(key==='pm25'){td.classList.add('pm-value');const label=document.createElement('span');label.className='pm-label';label.textContent=band.label;td.append(label);td.title='PM2.5 濃度色階：'+band.range+'（非 AQI）'+(r.flag?'；原始狀態：'+r.flag:'');}if(key==='lat'||key==='lon')td.title=r.position_source||'公開座標';tr.append(td)}frag.append(tr)}$('body').replaceChildren(frag);$('pageInfo').textContent=`第 ${page} / ${pages} 頁｜${rows.length?offset+1:0}–${Math.min(offset+pageSize,rows.length)} / ${rows.length.toLocaleString()} 筆`;$('prevPage').disabled=page<=1;$('nextPage').disabled=page>=pages;drawHead()}
+function drawRows(){if(!$('devicePanel').open||!$('body'))return;const data=current;if(data){$('summary').textContent=`${data.count.toLocaleString()} 台裝置，${data.valid_pm_count.toLocaleString()} 台有有效候選 PM2.5。`+(mode==='history'?` 此時間點原始區塊 ${data.source_devices.toLocaleString()} 台，${data.unmapped.toLocaleString()} 筆無可用座標，未納入空間查詢。`:'')+' 點擊表頭排序。'}else{$('summary').textContent=spatialMessage}const rows=current?[...current.rows]:[];rows.sort((a,b)=>{const x=a[sortKey],y=b[sortKey];if(x==null)return y==null?a.id.localeCompare(b.id):1;if(y==null)return -1;const cmp=typeof x==='number'?x-y:String(x).localeCompare(String(y),'zh-Hant');return (asc?cmp:-cmp)||a.id.localeCompare(b.id)});const pages=Math.max(1,Math.ceil(rows.length/pageSize));page=Math.min(Math.max(page,1),pages);const offset=(page-1)*pageSize;const frag=document.createDocumentFragment();for(const r of rows.slice(offset,offset+pageSize)){const tr=document.createElement('tr');const band=pmBand(r.pm25,r.flag);tr.dataset.pmBand=band.id;tr.style.setProperty('--row-stripe',pmColor(r.pm25,r.flag));if(r.id===current.center.id)tr.className='center';for(const [key] of cols){const td=document.createElement('td');const value=r[key];td.textContent=value==null?'—':key==='distance_m'?fmt(value,0):key==='pm25'?fmt(value):key==='time'?observationTime(value):String(value);if(typeof value==='number')td.className='num';if(key==='id'){const link=document.createElement('button');link.type='button';link.className='map-device';link.textContent=String(value);link.title='在空污地圖定位此裝置';link.onclick=()=>focusMapRow(r);td.replaceChildren(link)}if(key==='landmark'){const label=String(value||'').trim();td.textContent='';if(label){td.textContent=label;td.title=r.landmark_source||(mode==='city'?'臺中市官方清單地點':'WoT 裝置清單（非歷史地址）')}else{const link=document.createElement('a');link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(r.lat+','+r.lon);link.target='_blank';link.rel='noopener noreferrer';link.textContent='未提供地點 · 查看地圖';td.append(link);td.title='官方清單缺少地點；依此列座標開啟 Google Maps'}}if(key==='pm25'){td.classList.add('pm-value');const label=document.createElement('span');label.className='pm-label';label.textContent=band.label;td.append(label);td.title='PM2.5 濃度色階：'+band.range+'（非 AQI）'+(r.flag?'；原始狀態：'+r.flag:'');}if(key==='lat'||key==='lon')td.title=r.position_source||'公開座標';tr.append(td)}frag.append(tr)}$('body').replaceChildren(frag);$('pageInfo').textContent=`第 ${page} / ${pages} 頁｜${rows.length?offset+1:0}–${Math.min(offset+pageSize,rows.length)} / ${rows.length.toLocaleString()} 筆`;$('prevPage').disabled=page<=1;$('nextPage').disabled=page>=pages;drawHead()}
 function drawHead(){const frag=document.createDocumentFragment();for(const [key,label] of cols){const th=document.createElement('th');th.scope='col';th.textContent=label+(key===sortKey?(asc?' ↑':' ↓'):'');th.tabIndex=0;const action=()=>{if(sortKey===key)asc=!asc;else{sortKey=key;asc=true}page=1;drawRows()};th.onclick=action;th.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();action()}};frag.append(th)}$('head').replaceChildren(frag)}
 function bindDevice(){fillLegend($('pmLegend'));$('pageSize').value=String(pageSize);$('pageSize').onchange=()=>{pageSize=Number($('pageSize').value);page=1;drawRows()};$('prevPage').onclick=()=>{page--;drawRows()};$('nextPage').onclick=()=>{page++;drawRows()};drawRows()}
 function showTimeline(){queueWind();if(windowEnd==null||selected==null)return;const start=windowEnd-range*3600;const slider=$('timeline');slider.max=range*12;slider.value=Math.max(0,Math.min(range*12,(selected-start)/300));$('timelineStart').textContent=observationTime(start*1000);$('timelineEnd').textContent=observationTime(windowEnd*1000);$('selectedTime').textContent=observationTime(selected*1000);$('dateJump').value=dateInput(selected);$('follow').textContent=follow?'即時跟隨中':'回到最新';for(const b of document.querySelectorAll('[data-range]'))b.classList.toggle('selected',Number(b.dataset.range)===range);drawTrend()}
@@ -1362,7 +1385,6 @@ if(!pageSuspended&&mode==='history'&&!rangeChanging){syncTrend();fastSchedule();
 }catch(e){pollError='本機服務連線失敗：'+e.message+'；將自動重試。';renderCapture()}finally{pollRunning=false;if(pollAgain){pollAgain=false;if(!pageSuspended&&!rangeChanging)setTimeout(()=>poll(true),0)}}}
 
 // V1.5.0: all graphics derive from the current local query result.
-const MAP_COLORS={good:'#18a874',moderate:'#f5d442',orange:'#f69a3b',red:'#ef4350',purple:'#b66be3',maroon:'#bb396c',deep:'#8e2644',missing:'#8594a6'};
 let sensorMap=null,mapTiles=null,mapRenderer=null,mapLayer=null,mapOutline=null,mapPopup=null,mapViewKey=null,mapPayload=null,mapRadiusCircle=null;
 const sensorMarkers=new Map();
 const CACHE_BAND_IDS=['good','moderate','orange','red','purple','maroon','deep','missing'];
@@ -1459,7 +1481,7 @@ function mapPopupContent(r,data){
   const root=document.createElement('div');root.className='map-popup';
   const title=document.createElement('strong');title.textContent=r.id+(r.id===data.center.id?'（中心）':'');root.append(title);
   const band=pmBand(r.pm25,r.flag);
-  const fields=[['地點',r.landmark||'未提供地點'],['PM2.5',band.id==='missing'?'無有效值':fmt(r.pm25)+' μg/m³（'+band.label+'）'],['觀測時間',observationTime(r.time)],['座標',r.lat+', '+r.lon],['座標來源',r.position_source||'公開座標']];
+  const fields=[['地點',r.landmark||'未提供地點'],['PM2.5',band.id==='missing'?'無有效值':fmt(r.pm25)+' μg/m³'],['觀測時間',observationTime(r.time)],['座標',r.lat+', '+r.lon],['座標來源',r.position_source||'公開座標']];
   if(Number.isFinite(r.distance_m))fields.push(['距離',fmt(r.distance_m,0)+' m']);
   if(r.flag)fields.push(['原始狀態',r.flag]);
   for(const [label,value] of fields){const p=document.createElement('p');p.textContent=label+'：'+value;root.append(p)}
@@ -1485,9 +1507,9 @@ function drawVisibleSensors(data){
   const rows=mapPointRows(data),bounds=sensorMap.getBounds().pad(.15);let shown=0,missing=0,total=0;const used=new Set(),size=all?3.5:5;
   for(const r of rows){if(!mapValidPosition(r))continue;const band=r.bandId||pmBand(r.pm25,r.flag).id;if(band==='missing'){missing++;if(!$('mapMissing').checked&&r.id!==c.id)continue}total++;
     if(!viewportContains(bounds,r))continue;
-    const key=mode+'|'+(mode==='history'?(r.hardware_id||r.device||r.id):r.id);let entry=sensorMarkers.get(key);used.add(key);
-    if(!entry){const marker=L.circleMarker([r.lat,r.lon],{renderer:mapRenderer,radius:size,weight:0.7,color:'#26323d',fillColor:MAP_COLORS[band],fillOpacity:.90});entry={marker,row:r,band,size,mounted:false};marker.on('click',()=>{if(mapPayload&&entry.mounted)openSensorPopup(entry.row,mapPayload)});sensorMarkers.set(key,entry);}
-    else{if(entry.row.lat!==r.lat||entry.row.lon!==r.lon)entry.marker.setLatLng([r.lat,r.lon]);if(entry.band!==band)entry.marker.setStyle({fillColor:MAP_COLORS[band]});if(entry.size!==size)entry.marker.setRadius(size);entry.row=r;entry.band=band;entry.size=size;}
+    const key=mode+'|'+(mode==='history'?(r.hardware_id||r.device||r.id):r.id),color=pmColor(r.pm25,band==='missing');let entry=sensorMarkers.get(key);used.add(key);
+    if(!entry){const marker=L.circleMarker([r.lat,r.lon],{renderer:mapRenderer,radius:size,weight:0.7,color:'#26323d',fillColor:color,fillOpacity:.90});entry={marker,row:r,band,size,mounted:false};marker.on('click',()=>{if(mapPayload&&entry.mounted)openSensorPopup(entry.row,mapPayload)});sensorMarkers.set(key,entry);}
+    else{if(entry.row.lat!==r.lat||entry.row.lon!==r.lon)entry.marker.setLatLng([r.lat,r.lon]);if(entry.marker.options.fillColor!==color)entry.marker.setStyle({fillColor:color});if(entry.size!==size)entry.marker.setRadius(size);entry.row=r;entry.band=band;entry.size=size;}
     if(!entry.mounted){mapLayer.addLayer(entry.marker);entry.mounted=true;}shown++;
   }
   for(const [key,entry] of sensorMarkers){if(!used.has(key)){if(entry.mounted)mapLayer.removeLayer(entry.marker);sensorMarkers.delete(key);}}
@@ -1501,7 +1523,7 @@ function updateSensorMap(data){
   const c=data.center;if(!mapValidPosition(c)){$('mapStatus').textContent='中心裝置座標無法用於地圖。';return}
   const centerPosition=[c.lat,c.lon];
   mapRadiusCircle=data.radius>0?L.circle(centerPosition,{renderer:mapRenderer,radius:data.radius*1000,color:'#369eff',weight:2,fillOpacity:.04,interactive:false}).addTo(mapOutline):null;
-  const centerMarker=L.circleMarker(centerPosition,{renderer:mapRenderer,radius:9,color:'#369eff',weight:3,fillColor:MAP_COLORS[pmBand(c.pm25,c.flag).id],fillOpacity:1});centerMarker.on('click',()=>openSensorPopup({...c,distance_m:0},data));mapOutline.addLayer(centerMarker);
+  const centerMarker=L.circleMarker(centerPosition,{renderer:mapRenderer,radius:9,color:'#369eff',weight:3,fillColor:pmColor(c.pm25,c.flag),fillOpacity:1});centerMarker.on('click',()=>openSensorPopup({...c,distance_m:0},data));mapOutline.addLayer(centerMarker);
   const o=data.origin;if((o.mode==='coordinates'||o.mode==='fallback')&&mapValidPosition(o)){
     const input=[o.lat,o.lon];L.polyline([input,centerPosition],{renderer:mapRenderer,color:'#369eff',weight:2,dashArray:'4 5',interactive:false}).addTo(mapOutline);
     const icon=L.divIcon({className:'map-input-cross',html:'<span style="font:bold 25px/24px sans-serif;color:#369eff;text-shadow:0 0 3px white">+</span>',iconSize:[24,24],iconAnchor:[12,12]});L.marker(input,{icon,interactive:false,keyboard:false}).addTo(mapOutline);
@@ -1834,9 +1856,9 @@ function renderForecast(d){
   const historical=d.mode==='historical_actual',bounds=sensorMap.getBounds().pad(.15),used=new Set();
   for(const p of d.points){
     if(!viewportContains(bounds,p))continue;
-    const key=rowIdentity(p),band=pmBand(p.pm25,'').id,dash=historical?'':'3 3';let entry=forecastMarkers.get(key);used.add(key);
+    const key=rowIdentity(p),band=pmBand(p.pm25,'').id,color=pmColor(p.pm25),dash=historical?'':'3 3';let entry=forecastMarkers.get(key);used.add(key);
     if(!entry){
-      const marker=L.circleMarker([p.lat,p.lon],{renderer:mapRenderer,radius:10,weight:2.5,color:MAP_COLORS[band],fill:false,dashArray:dash,opacity:1});
+      const marker=L.circleMarker([p.lat,p.lon],{renderer:mapRenderer,radius:10,weight:2.5,color,fill:false,dashArray:dash,opacity:1});
       entry={marker,p,d,band,dash};forecastMarkers.set(key,entry);
       marker.on('click',()=>{const {p,d}=entry;if(forecastResult!==d)return;
         const root=document.createElement('div');root.className='map-popup';
@@ -1848,7 +1870,7 @@ function renderForecast(d){
       });forecastLayer.addLayer(marker);
     }else{
       if(entry.p.lat!==p.lat||entry.p.lon!==p.lon)entry.marker.setLatLng([p.lat,p.lon]);
-      if(entry.band!==band||entry.dash!==dash)entry.marker.setStyle({color:MAP_COLORS[band],dashArray:dash});
+      if(entry.marker.options.color!==color||entry.dash!==dash)entry.marker.setStyle({color,dashArray:dash});
       Object.assign(entry,{p,d,band,dash});
     }
   }

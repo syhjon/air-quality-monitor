@@ -62,6 +62,15 @@ async function main() {
       slider.dispatchEvent(new Event('input'));
     }, slot);
     await page.waitForFunction(hasRing, latest, {timeout: 4000});
+    const colors = await page.evaluate(() => ({
+      sensor: [...sensorMarkers.values()][0]?.marker.options.fillColor,
+      ring: [...forecastMarkers.values()][0]?.marker.options.color,
+      expected: [pmColor(18), pmColor(21)],
+      ticks: [...document.querySelectorAll('#mapLegend .pm-gradient-ticks span')].map(t => t.textContent),
+    }));
+    assert.deepEqual([colors.sensor, colors.ring], colors.expected);
+    assert.notEqual(colors.sensor, colors.ring, 'two concentrations in the same old band must have distinct colors');
+    assert.deepEqual(colors.ticks, ['0', '12.5', '30.5', '50.5', '125.5', '225.5', '325.5']);
     await drag(past);
     await Promise.race([started, page.waitForTimeout(4000).then(() => {throw Error('No historical request');})]);
     assert.equal(await page.evaluate(() => Boolean(forecastResult)), false);
